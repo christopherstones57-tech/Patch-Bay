@@ -12,7 +12,7 @@ import {
   MAX_CHANNEL_VOLUME,
   hasLyrics,
   lyricEnd
-} from './app.js?v=13';
+} from './app.js?v=14';
 
 import {
   openVoices,
@@ -20,7 +20,7 @@ import {
   channelVolume,
   setChannelVolume,
   applyLiveChannel
-} from './voices.js?v=13';
+} from './voices.js?v=14';
 
 import {
   requestLyricMic,
@@ -31,7 +31,7 @@ import {
   playLyrics,
   stopLyrics,
   setLyricVolume
-} from './lyrics.js?v=13';
+} from './lyrics.js?v=14';
 
 import {
   micProblem,
@@ -39,9 +39,9 @@ import {
   offerMicInSafari,
   micRefusedByTake,
   micGrantedByTake
-} from './sample-recorder.js?v=13';
+} from './sample-recorder.js?v=14';
 
-import { startClick, stopClick, COUNT_IN_BEATS } from './click.js?v=13';
+import { startClick, stopClick, COUNT_IN_BEATS } from './click.js?v=14';
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
@@ -285,11 +285,34 @@ export function mountKeybed(el) {
 // that menu on the bed is turned down. css/app.css takes the callout away; this
 // is the same answer for the events a long press becomes — a context menu, a
 // selection starting, or a key dragged as if it were something to move.
+//
+// A second tap quickly after the first is another note, not a zoom: iOS reads a
+// double tap as a gesture of its own and zooms the whole page in, which leaves
+// the keybed half off the screen. The end of a tap that lands inside the
+// browser's own double-tap window is turned down, so the page stays where it is
+// however fast the keys are played. css/app.css asks for the same with
+// touch-action, for a browser that honours that instead.
+const DOUBLE_TAP_MS = 350; // the window a double tap has to fall inside
+let lastTapAt = 0;
+
 function guardKeybed(el) {
   const block = (e) => e.preventDefault();
   el.addEventListener('contextmenu', block);
   el.addEventListener('selectstart', block);
   el.addEventListener('dragstart', block);
+  el.addEventListener(
+    'touchend',
+    (e) => {
+      const now = Date.now();
+      if (now - lastTapAt < DOUBLE_TAP_MS) {
+        e.preventDefault();
+        lastTapAt = 0;
+        return;
+      }
+      lastTapAt = now;
+    },
+    { passive: false }
+  );
 }
 
 function keybedElements() {
@@ -1299,6 +1322,18 @@ export function startPlayback() {
 
 // Play a list of events once — the demo tune uses this. Returns false when the
 // audio is not on yet, so the caller can tell the user rather than sit silent.
+//
+// A tune of its own is not the song: it is the sound the visualiser was opened
+// for, so it is the one thing closing the picture stops (see stopTune). Anything
+// else that takes the transport — Play, Rec, a preset — ends it too, which is
+// what stopPlayback says.
+let tuneRunning = false;
+
+export function stopTune() {
+  if (!tuneRunning) return;
+  stopPlayback();
+}
+
 export function playTune(events, opts = {}) {
   if (!app.engine || !app.ctx) return false;
   if (app.song.recording) {
@@ -1309,6 +1344,7 @@ export function playTune(events, opts = {}) {
   const start = () => {
     stopPlayback();
     app.song.playing = true;
+    tuneRunning = true;
     const btn = document.getElementById('btn-play');
     if (btn) btn.classList.add('on');
     const list = events.slice().sort((a, b) => a.start - b.start);
@@ -1344,6 +1380,8 @@ export function playTune(events, opts = {}) {
 
 export function stopPlayback() {
   app.song.playing = false;
+  // Whatever was playing, it is not the tune of its own any more.
+  tuneRunning = false;
   const btn = document.getElementById('btn-play');
   if (btn) btn.classList.remove('on');
   if (playback) {

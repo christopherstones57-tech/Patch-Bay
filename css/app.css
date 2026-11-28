@@ -1577,9 +1577,19 @@ button.chan.lyric.has::after { color: #e6b6ff; text-shadow: 0 0 8px rgba(230, 18
   cursor: pointer;
   /* Written on the key as well as on the bed: a press that starts on a key and a
      press that starts on the bed's own edge are answered the same way. */
+  touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+}
+
+/* A double tap on the keys is a second note, never a zoom. The bed already
+   takes every gesture itself; the frame around it and the octave buttons beside
+   it ask for the same, so a quick pair of taps anywhere on the keyboard leaves
+   the page exactly where it is. */
+#keyboard-wrap,
+.visualiser-keyrow {
+  touch-action: manipulation;
 }
 
 .key.white {

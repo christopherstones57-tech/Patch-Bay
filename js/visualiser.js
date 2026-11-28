@@ -3,9 +3,9 @@
 // kick of the bass. It listens to the master output of the live engine, so it
 // shows whatever the rack — or the demo tune — is playing.
 
-import { app } from './app.js?v=13';
-import { mountKeybed, shiftKeyboardOctave } from './keyboard.js?v=13';
-import { voiceBus } from './voices.js?v=13';
+import { app } from './app.js?v=14';
+import { mountKeybed, shiftKeyboardOctave, stopTune } from './keyboard.js?v=14';
+import { voiceBus } from './voices.js?v=14';
 
 const BARS = 64;
 const MAX_PARTICLES = 90;
@@ -351,4 +351,8 @@ export function closeVisualiser() {
   raf = 0;
   dropAnalyser();
   particles.length = 0;
+  // The picture was opened for the demo tune, so closing it closes the tune
+  // too: nothing plays on to an empty screen and a keyboard nobody is on. The
+  // song's own channels are left alone, since they are not the picture's.
+  stopTune();
 }

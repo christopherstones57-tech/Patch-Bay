@@ -5,21 +5,35 @@ API. No build step: open `index.html`.
 
 ## What is in it
 
-**72 modules** — VCO, Harmonic, Sync, Metal, Chip, Super Saw, FM Osc, Pulse,
-Wavetable, Vox, Noise, Sampler, Pluck, Drum, Zap, Riser, Clang, Boom, Blip, Ping,
-Siren, Whistle, Glass, Splash, Bounce, Sparkle, Thunder, Sub Drop, Clap, Cowbell,
-Boing, Buzz, Tweet, Glitch, Bell, Marimba, Shaker, Tom, Crash, Chord, Downlifter,
-VCF, Comb, Vowel, VCA, ADSR, LFO, Delay, Reverb, Drive, Crusher, Ring Mod,
-Wavefolder, Octaver, Chorus, Phaser, EQ, Mixer, CV Mixer, Multiple, Attenuverter,
-Transpose, Slew, Random, Clock, Sequencer, Turing, Arp, Trance Gate, Scope,
-Compressor and Output.
+**92 modules** — VCO, Harmonic, Sync, Metal, Chip, Super Saw, FM Osc, Pulse,
+Wavetable, Vox, Sub, PD, Vector, Hoover, Drawbar, Noise, Sampler, Pluck, Drone,
+Bow, Drum, Zap, Riser, Clang, Boom, Blip, Ping, Siren, Whistle, Glass, Splash,
+Bounce, Sparkle, Thunder, Sub Drop, Clap, Cowbell, Boing, Buzz, Tweet, Glitch,
+Bell, Marimba, Shaker, Tom, Crash, Chord, Downlifter, Click, Pop, Bloop, Whoosh,
+Whip, Gong, Squeak, Honk, Alarm, Ratchet, Growl, Wind, Motor, VCF, Comb, Vowel,
+VCA, ADSR, LFO, Delay, Reverb, Drive, Crusher, Ring Mod, Wavefolder, Octaver,
+Chorus, Phaser, EQ, Mixer, CV Mixer, Multiple, Attenuverter, Transpose, Slew,
+Random, Clock, Sequencer, Turing, Arp, Trance Gate, Scope, Compressor and Output.
 
 **Oscillators** — VCO for saw, square, triangle and sine; **Harmonic** builds a
 tone from up to 32 harmonics, so one module covers organ stops and bright buzzy
 leads; **Sync** is a hard-synced saw, its cycle cut short Ratio times per note;
 **Metal** slides five sine partials between the harmonic series and the
 inharmonic ratios of a struck bar; **Chip** is a pulse with a square an octave
-below it. All of them take pitch CV, so a Sequencer, Turing or Arp drives them.
+below it. **Sub** sets the note's own wave over a sine an octave below it, with a
+Drive that gives a phone's speaker the harmonics it needs to play a bass at all;
+**PD** is a phase-distortion oscillator that goes from pure to buzzy without a
+filter; **Vector** is two wavetables in one, blended by Morph; **Hoover** is the
+rave lead — three detuned pulses that scoop down onto every note; and **Drawbar**
+is an organ stop from four drawbars that share one level. All of them take pitch
+CV, so a Sequencer, Turing or Arp drives them.
+
+**Sound generators** — **Noise** for hiss, wind and percussion textures, and the
+**Sampler**, which plays a loaded sample pitched across the keyboard. Two of them
+are held rather than retriggered: **Drone** is a pad of three saws with a filter
+that drifts while it sounds, and **Bow** is a bowed string with the bow's own
+friction over it and a vibrato in the finger. Both sound for as long as a key is
+down and let go when it is lifted, so a key is played rather than struck.
 
 **Special modules** — **Pluck** is a Karplus-Strong string: a burst of noise
 rings a delay line, so every key sounds a plucked string, with Damp and Decay
@@ -32,19 +46,25 @@ mutating it. **Arp** holds the keys that are down and cycles them as a pitch CV.
 A module added with a Pitch output wires itself into every oscillator that takes
 CV, and one with a Gate output opens the VCA when no envelope has claimed it.
 
-**Sound effects** — twenty-seven one-shot generators, each retriggered by a key
-press like the Drum: Zap (a falling laser), Riser (a noise sweep that builds), Clang
-(an inharmonic metal hit), Boom (an explosion with a filter sweep), Blip (an arcade
-two-step blip), Ping (a sonar ping), Siren (a wailing alarm), Whistle (a slide
-whistle with vibrato and breath), Glass (shattered shards), Splash (water opening
-and settling), Bounce (a ball dropping), Sparkle (scattered high shimmer), Thunder
-(a long dark rumble with a crack), Sub Drop (a sub-bass dive), Clap (three slaps
-and the room behind them), Cowbell (two squares through a narrow band), Boing (a
-cartoon spring), Buzz (a game-show buzzer), Tweet (bird chirps), Glitch (random
-gated steps of a broken machine), Bell (a tuned FM bell), Marimba (a wooden
-mallet), Shaker (a quick grain of bright noise), Tom (a pitched drum that bends
-down onto the note), Crash (a long cymbal), Chord (a strummed chord stab) and
-Downlifter (a noise sweep falling for drops).
+**Sound effects** — forty generators. Thirty-seven are one-shot, each retriggered
+by a key press like the Drum: Zap (a falling laser), Riser (a noise sweep that
+builds), Clang (an inharmonic metal hit), Boom (an explosion with a filter
+sweep), Blip (an arcade two-step blip), Ping (a sonar ping), Siren (a wailing
+alarm), Whistle (a slide whistle with vibrato and breath), Glass (shattered
+shards), Splash (water opening and settling), Bounce (a ball dropping), Sparkle
+(scattered high shimmer), Thunder (a long dark rumble with a crack), Sub Drop (a
+sub-bass dive), Clap (three slaps and the room behind them), Cowbell (two squares
+through a narrow band), Boing (a cartoon spring), Buzz (a game-show buzzer),
+Tweet (bird chirps), Glitch (random gated steps of a broken machine), Bell (a
+tuned FM bell), Marimba (a wooden mallet), Shaker (a quick grain of bright
+noise), Tom (a pitched drum that bends down onto the note), Crash (a long
+cymbal), Chord (a strummed chord stab), Downlifter (a noise sweep falling for
+drops), Click (a tick for interface sounds), Pop (a cork coming out), Bloop (a
+water drop), Whoosh (air passing), Whip (a crack), Gong (a struck gong), Squeak
+(a rubber squeak), Honk (a comedy horn), Alarm (an alarm that beeps) and Ratchet
+(a wheel of ticks). The other three are held rather than retriggered: Growl (a
+monster growl), Wind (gusting air) and Motor (an engine running) sound for as
+long as a key is down.
 
 **Auto-patched cables** — the default rack is already wired
 `sources → VCF → VCA → Delay → Output` with an ADSR on the VCA, an LFO on the

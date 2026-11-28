@@ -1,7 +1,7 @@
 {
   "name": "Patch Bay",
   "short_name": "Patch Bay",
-  "description": "A 72-module modular synthesiser that runs entirely in the browser.",
+  "description": "A 92-module modular synthesiser that runs entirely in the browser.",
   "lang": "en",
   "start_url": "./index.html",
   "scope": "./",

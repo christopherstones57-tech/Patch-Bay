@@ -9,11 +9,11 @@ import {
   NOTE_CHANNEL_COUNT,
   LYRIC_CHANNEL,
   MAX_CHANNEL_VOLUME
-} from './app.js?v=13';
-import { Engine } from './engine.js?v=13';
-import { playOnce, stopPlayback } from './keyboard.js?v=13';
-import { mixLyricsInto } from './lyrics.js?v=13';
-import { voiceBus } from './voices.js?v=13';
+} from './app.js?v=14';
+import { Engine } from './engine.js?v=14';
+import { playOnce, stopPlayback } from './keyboard.js?v=14';
+import { mixLyricsInto } from './lyrics.js?v=14';
+import { voiceBus } from './voices.js?v=14';
 
 function writeString(view, offset, str) {
   for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));

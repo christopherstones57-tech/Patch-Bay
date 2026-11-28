@@ -1,9 +1,9 @@
 // The patch bay: module cards, ports, patch cables and drag interactions.
 
-import { DEFS } from './modules.js?v=13';
-import { app, getModule, removeCable, addCable } from './app.js?v=13';
-import { autoConnectModule } from './autopatch.js?v=13';
-import { decodeSampleFile } from './decode-audio.js?v=13';
+import { DEFS } from './modules.js?v=14';
+import { app, getModule, removeCable, addCable } from './app.js?v=14';
+import { autoConnectModule } from './autopatch.js?v=14';
+import { decodeSampleFile } from './decode-audio.js?v=14';
 
 const CARD_W = 215;
 const BOARD_PAD = 90;

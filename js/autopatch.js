@@ -5,8 +5,8 @@
 // with envelopes and LFOs wired into the VCA and filter, and the sequencer
 // into the oscillator pitch. Ports sum, so several sources can share one input.
 
-import { DEFS } from './modules.js?v=13';
-import { app, addCable, removeAllCables } from './app.js?v=13';
+import { DEFS } from './modules.js?v=14';
+import { app, addCable, removeAllCables } from './app.js?v=14';
 
 const SOURCES = [
   'vco',
@@ -49,7 +49,27 @@ const SOURCES = [
   'tom',
   'crash',
   'chord',
-  'downlifter'
+  'downlifter',
+  'sub',
+  'pdo',
+  'vector',
+  'hoover',
+  'drawbar',
+  'drone',
+  'bow',
+  'click',
+  'pop',
+  'bloop',
+  'whoosh',
+  'whip',
+  'gong',
+  'squeak',
+  'honk',
+  'alarm',
+  'ratchet',
+  'growl',
+  'wind',
+  'motor'
 ];
 const CHAIN = [
   'vcf',

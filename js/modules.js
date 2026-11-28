@@ -111,6 +111,90 @@ function impulseBuffer(ctx, seconds) {
   return buf;
 }
 
+// Held voices ---------------------------------------------------------------
+//
+// The one-shot generators retrigger, but a generator that sounds for as long as
+// a key is down needs a voice of its own per key: this keeps them, fades one
+// out on release, and stops and unplugs its nodes once it has gone. A module
+// then writes only what its voice is made of, in `make(midi, time, vel)`, which
+// returns { gain, sources, nodes, disarm } — the gain the release fades, the
+// sources that are stopped, every node that is unplugged, and anything else
+// that has to come off with it.
+function heldVoices(ctx, make, opts = {}) {
+  const voices = [];
+  const release = Math.max(0.02, opts.release == null ? 0.3 : opts.release);
+  const max = Math.max(1, opts.max || 6);
+
+  function drop(v) {
+    for (const n of v.nodes) {
+      try {
+        n.disconnect();
+      } catch (e) {
+        /* already gone */
+      }
+    }
+    if (v.disarm) {
+      try {
+        v.disarm();
+      } catch (e) {
+        /* already gone */
+      }
+    }
+    const i = voices.indexOf(v);
+    if (i >= 0) voices.splice(i, 1);
+  }
+
+  function letGo(v, t) {
+    const i = voices.indexOf(v);
+    if (i < 0) return;
+    voices.splice(i, 1);
+    holdAt(v.gain, t);
+    v.gain.gain.linearRampToValueAtTime(0.0001, t + release);
+    for (const src of v.sources) {
+      try {
+        src.stop(t + release + 0.05);
+      } catch (e) {
+        /* already stopped */
+      }
+    }
+    const last = v.sources[v.sources.length - 1];
+    if (last) last.onended = () => drop(v);
+    else drop(v);
+  }
+
+  return {
+    noteOn(midi, time, vel) {
+      const t = Math.max(safeTime(time), ctx.currentTime);
+      // A key pressed again takes its own voice over rather than stacking a
+      // second one on top of it, and a long hold lets the oldest voice go.
+      for (const v of voices.slice()) if (v.midi === midi) letGo(v, t);
+      while (voices.length >= max) letGo(voices[0], t);
+      const voice = make(midi, t, vel == null ? 1 : vel);
+      if (!voice) return;
+      voice.midi = midi;
+      voices.push(voice);
+    },
+    noteOff(midi, time) {
+      const t = Math.max(safeTime(time), ctx.currentTime);
+      for (const v of voices.slice()) if (v.midi === midi) letGo(v, t);
+    },
+    dispose() {
+      for (const v of voices.slice()) {
+        const i = voices.indexOf(v);
+        if (i >= 0) voices.splice(i, 1);
+        for (const src of v.sources) {
+          try {
+            src.stop();
+          } catch (e) {
+            /* already stopped */
+          }
+        }
+        drop(v);
+      }
+    }
+  };
+}
+
 // Wave building -------------------------------------------------------------
 //
 // Pulse and Wavetable have more shapes than the browser's built-in oscillator
@@ -200,6 +284,33 @@ function shapeWave(ctx, shape, harmonics = 48, samples = 512) {
 function syncWave(ctx, ratio) {
   const r = Math.max(1, Math.min(8, ratio));
   return shapeWave(ctx, (x) => 2 * ((x * r) % 1) - 1);
+}
+
+// A soft top whose strength is set by `amount`: at 0 it is close to a plain
+// gain, at 1 it bends the wave almost into a square. Every curve is divided by
+// what it reaches at full scale, so Drive and Rough add harmonics rather than
+// volume.
+function softClipCurve(amount) {
+  const n = 2048;
+  const c = new Float32Array(n);
+  const k = 1 + Math.max(0, Math.min(1, amount)) * 8;
+  const top = Math.tanh(k);
+  for (let i = 0; i < n; i++) {
+    const x = (i / (n - 1)) * 2 - 1;
+    c[i] = Math.tanh(x * k) / top;
+  }
+  return c;
+}
+
+// Phase distortion: the sine's own cycle is stretched and squeezed by a second
+// sine, so the wave runs from pure to bright and buzzy as Amount rises — the
+// trick a Casio CZ oscillator was built on.
+function pdWave(ctx, amount) {
+  const a = Math.max(0, Math.min(1, amount));
+  return shapeWave(
+    ctx,
+    (x) => Math.sin(2 * Math.PI * x + a * Math.PI * Math.sin(2 * Math.PI * x))
+  );
 }
 
 // Formant frequencies (Hz) for the Vox oscillator's vowels.
@@ -1852,6 +1963,473 @@ export const DEFS = {
           body.disconnect();
           for (const bp of forms) bp.disconnect();
           for (const a of amps) a.disconnect();
+          out.disconnect();
+          pitchIn.disconnect();
+        }
+      };
+    }
+  },
+
+  // Sub -------------------------------------------------------------------
+  //
+  // The note's own wave over a sine an octave (or two) below it, with a soft
+  // drive. A phone's speaker cannot carry a fundamental down there at all, so
+  // the harmonics Drive adds are what is heard instead.
+  sub: {
+    name: 'Sub',
+    hue: 205,
+    params: [
+      SEL('wave', 'Wave', [
+        ['sine', 'Sine'],
+        ['triangle', 'Tri'],
+        ['square', 'Square']
+      ], 'sine'),
+      R('octave', 'Octave', -2, 0, -1, 1),
+      R('drive', 'Drive', 0, 1, 0.2),
+      R('level', 'Level', 0, 1, 0.8),
+      R('pitchAmt', 'Pitch CV', 0, 2, 1)
+    ],
+    inputs: [{ id: 'pitch', label: 'Pitch', kind: 'cv' }],
+    outputs: [{ id: 'out', label: 'Out', kind: 'audio' }],
+    create(engine, mod) {
+      const ctx = engine.ctx;
+      const p = mod.params;
+      const out = ctx.createGain();
+      out.gain.value = p.level;
+
+      const top = ctx.createOscillator();
+      top.type = p.wave;
+      top.frequency.value = midiToFreq(60);
+      const bottom = ctx.createOscillator();
+      bottom.type = 'sine';
+      bottom.frequency.value = midiToFreq(60);
+
+      const topGain = ctx.createGain();
+      topGain.gain.value = 0.45;
+      const bottomGain = ctx.createGain();
+      bottomGain.gain.value = 0.75;
+
+      const shape = ctx.createWaveShaper();
+      shape.curve = softClipCurve(p.drive);
+      shape.oversample = '2x';
+
+      const pitchIn = ctx.createGain();
+      pitchIn.gain.value = p.pitchAmt * 1200;
+      pitchIn.connect(top.detune);
+      pitchIn.connect(bottom.detune);
+
+      const tuning = () => (p.octave | 0) * 1200;
+      bottom.detune.value = tuning();
+
+      top.connect(topGain);
+      bottom.connect(bottomGain);
+      topGain.connect(shape);
+      bottomGain.connect(shape);
+      shape.connect(out);
+      top.start();
+      bottom.start();
+
+      return {
+        inputs: { pitch: pitchIn },
+        outputs: { out },
+        setParam(key) {
+          const now = ctx.currentTime;
+          if (key === 'wave') top.type = p.wave;
+          else if (key === 'octave') bottom.detune.setTargetAtTime(tuning(), now, 0.02);
+          else if (key === 'drive') shape.curve = softClipCurve(p.drive);
+          else if (key === 'level') out.gain.setTargetAtTime(p.level, now, 0.02);
+          else if (key === 'pitchAmt') pitchIn.gain.setTargetAtTime(p.pitchAmt * 1200, now, 0.02);
+        },
+        noteOn(midi, time) {
+          const t = Math.max(safeTime(time), ctx.currentTime);
+          const hz = midiToFreq(midi);
+          top.frequency.setValueAtTime(hz, t);
+          bottom.frequency.setValueAtTime(hz, t);
+        },
+        noteOff() {},
+        dispose() {
+          try {
+            top.stop();
+            bottom.stop();
+          } catch (e) {
+            /* ignore */
+          }
+          top.disconnect();
+          bottom.disconnect();
+          topGain.disconnect();
+          bottomGain.disconnect();
+          shape.disconnect();
+          out.disconnect();
+          pitchIn.disconnect();
+        }
+      };
+    }
+  },
+
+  // PD ----------------------------------------------------------------------
+  //
+  // A phase-distortion oscillator: the sine's cycle is squeezed by a second
+  // sine, so Amount takes it from pure to bright and buzzy without a filter.
+  pdo: {
+    name: 'PD',
+    hue: 190,
+    params: [
+      R('amount', 'PD', 0, 1, 0.45),
+      R('octave', 'Octave', -2, 2, 0, 1),
+      R('fine', 'Fine', -100, 100, 0, 1, 'ct'),
+      R('level', 'Level', 0, 1, 0.75),
+      R('pitchAmt', 'Pitch CV', 0, 2, 1)
+    ],
+    inputs: [{ id: 'pitch', label: 'Pitch', kind: 'cv' }],
+    outputs: [{ id: 'out', label: 'Out', kind: 'audio' }],
+    create(engine, mod) {
+      const ctx = engine.ctx;
+      const p = mod.params;
+      const osc = ctx.createOscillator();
+      osc.setPeriodicWave(pdWave(ctx, p.amount));
+      osc.frequency.value = midiToFreq(60);
+      const out = ctx.createGain();
+      out.gain.value = p.level;
+      osc.connect(out);
+      const pitchIn = ctx.createGain();
+      pitchIn.gain.value = p.pitchAmt * 1200;
+      pitchIn.connect(osc.detune);
+      const tuning = () => (p.octave | 0) * 1200 + (p.fine || 0);
+      osc.detune.value = tuning();
+      osc.start();
+
+      return {
+        inputs: { pitch: pitchIn },
+        outputs: { out },
+        setParam(key) {
+          const now = ctx.currentTime;
+          if (key === 'amount') osc.setPeriodicWave(pdWave(ctx, p.amount));
+          else if (key === 'level') out.gain.setTargetAtTime(p.level, now, 0.02);
+          else if (key === 'pitchAmt') pitchIn.gain.setTargetAtTime(p.pitchAmt * 1200, now, 0.02);
+          else if (key === 'octave' || key === 'fine') {
+            osc.detune.setTargetAtTime(tuning(), now, 0.02);
+          }
+        },
+        noteOn(midi, time) {
+          const t = Math.max(safeTime(time), ctx.currentTime);
+          osc.frequency.setValueAtTime(midiToFreq(midi), t);
+        },
+        noteOff() {},
+        dispose() {
+          try {
+            osc.stop();
+          } catch (e) {
+            /* ignore */
+          }
+          osc.disconnect();
+          out.disconnect();
+          pitchIn.disconnect();
+        }
+      };
+    }
+  },
+
+  // Vector ------------------------------------------------------------------
+  //
+  // Two of the wavetables in one oscillator: Morph blends From into To, so the
+  // tone can change shape while it plays.
+  vector: {
+    name: 'Vector',
+    hue: 168,
+    params: [
+      SEL('from', 'From', [
+        ['organ', 'Organ'],
+        ['vocal', 'Vocal'],
+        ['reed', 'Reed'],
+        ['glass', 'Glass'],
+        ['hollow', 'Hollow']
+      ], 'organ'),
+      SEL('to', 'To', [
+        ['organ', 'Organ'],
+        ['vocal', 'Vocal'],
+        ['reed', 'Reed'],
+        ['glass', 'Glass'],
+        ['hollow', 'Hollow']
+      ], 'glass'),
+      R('morph', 'Morph', 0, 1, 0.5),
+      R('bright', 'Bright', 0, 1, 0.75),
+      R('level', 'Level', 0, 1, 0.7),
+      R('pitchAmt', 'Pitch CV', 0, 2, 1)
+    ],
+    inputs: [{ id: 'pitch', label: 'Pitch', kind: 'cv' }],
+    outputs: [{ id: 'out', label: 'Out', kind: 'audio' }],
+    create(engine, mod) {
+      const ctx = engine.ctx;
+      const p = mod.params;
+      const out = ctx.createGain();
+      out.gain.value = p.level;
+
+      const a = ctx.createOscillator();
+      a.setPeriodicWave(harmonicWave(ctx, p.from, p.bright));
+      a.frequency.value = midiToFreq(60);
+      const b = ctx.createOscillator();
+      b.setPeriodicWave(harmonicWave(ctx, p.to, p.bright));
+      b.frequency.value = midiToFreq(60);
+
+      const ga = ctx.createGain();
+      const gb = ctx.createGain();
+
+      const pitchIn = ctx.createGain();
+      pitchIn.gain.value = p.pitchAmt * 1200;
+      pitchIn.connect(a.detune);
+      pitchIn.connect(b.detune);
+
+      // Equal power across the blend, so the middle of the travel is not louder
+      // than either end of it.
+      const blend = (t, smooth) => {
+        const m = Math.max(0, Math.min(1, p.morph));
+        const x = Math.cos((m * Math.PI) / 2);
+        const y = Math.sin((m * Math.PI) / 2);
+        if (smooth) {
+          ga.gain.setTargetAtTime(x, t, 0.02);
+          gb.gain.setTargetAtTime(y, t, 0.02);
+        } else {
+          ga.gain.value = x;
+          gb.gain.value = y;
+        }
+      };
+      blend(ctx.currentTime, false);
+
+      a.connect(ga);
+      b.connect(gb);
+      ga.connect(out);
+      gb.connect(out);
+      a.start();
+      b.start();
+
+      return {
+        inputs: { pitch: pitchIn },
+        outputs: { out },
+        setParam(key) {
+          const now = ctx.currentTime;
+          if (key === 'from' || key === 'to' || key === 'bright') {
+            a.setPeriodicWave(harmonicWave(ctx, p.from, p.bright));
+            b.setPeriodicWave(harmonicWave(ctx, p.to, p.bright));
+          } else if (key === 'morph') {
+            blend(now, true);
+          } else if (key === 'level') {
+            out.gain.setTargetAtTime(p.level, now, 0.02);
+          } else if (key === 'pitchAmt') {
+            pitchIn.gain.setTargetAtTime(p.pitchAmt * 1200, now, 0.02);
+          }
+        },
+        noteOn(midi, time) {
+          const t = Math.max(safeTime(time), ctx.currentTime);
+          const hz = midiToFreq(midi);
+          a.frequency.setValueAtTime(hz, t);
+          b.frequency.setValueAtTime(hz, t);
+        },
+        noteOff() {},
+        dispose() {
+          try {
+            a.stop();
+            b.stop();
+          } catch (e) {
+            /* ignore */
+          }
+          a.disconnect();
+          b.disconnect();
+          ga.disconnect();
+          gb.disconnect();
+          out.disconnect();
+          pitchIn.disconnect();
+        }
+      };
+    }
+  },
+
+  // Hoover ------------------------------------------------------------------
+  //
+  // Three detuned pulses that scoop down onto the note as the key is pressed:
+  // the rave lead the hoover was named for.
+  hoover: {
+    name: 'Hoover',
+    hue: 315,
+    params: [
+      R('width', 'Width', 0.05, 0.95, 0.3),
+      R('detune', 'Detune', 0, 1, 0.5),
+      R('scoop', 'Scoop', 0, 24, 7, 1, 'st'),
+      R('level', 'Level', 0, 1, 0.55),
+      R('pitchAmt', 'Pitch CV', 0, 2, 1)
+    ],
+    inputs: [{ id: 'pitch', label: 'Pitch', kind: 'cv' }],
+    outputs: [{ id: 'out', label: 'Out', kind: 'audio' }],
+    create(engine, mod) {
+      const ctx = engine.ctx;
+      const p = mod.params;
+      const out = ctx.createGain();
+      out.gain.value = p.level;
+      const pitchIn = ctx.createGain();
+      pitchIn.gain.value = p.pitchAmt * 1200;
+
+      const oscs = [];
+      const gains = [];
+      for (let i = 0; i < 3; i++) {
+        const osc = ctx.createOscillator();
+        osc.setPeriodicWave(pulseWave(ctx, p.width));
+        osc.frequency.value = midiToFreq(60);
+        const g = ctx.createGain();
+        g.gain.value = 0.45;
+        osc.connect(g);
+        g.connect(out);
+        pitchIn.connect(osc.detune);
+        osc.start();
+        oscs.push(osc);
+        gains.push(g);
+      }
+
+      // Each pulse sits its own distance from the note; the middle one is the
+      // note itself.
+      const spread = (i) => (i - 1) * 20 * p.detune;
+      const place = (t, smooth) => {
+        for (let i = 0; i < oscs.length; i++) {
+          if (smooth) oscs[i].detune.setTargetAtTime(spread(i), t, 0.02);
+          else oscs[i].detune.value = spread(i);
+        }
+      };
+      place(ctx.currentTime, false);
+
+      return {
+        inputs: { pitch: pitchIn },
+        outputs: { out },
+        setParam(key) {
+          const now = ctx.currentTime;
+          if (key === 'width') {
+            const wave = pulseWave(ctx, p.width);
+            for (const osc of oscs) osc.setPeriodicWave(wave);
+          } else if (key === 'detune') {
+            place(now, true);
+          } else if (key === 'level') {
+            out.gain.setTargetAtTime(p.level, now, 0.02);
+          } else if (key === 'pitchAmt') {
+            pitchIn.gain.setTargetAtTime(p.pitchAmt * 1200, now, 0.02);
+          }
+        },
+        noteOn(midi, time) {
+          const t = Math.max(safeTime(time), ctx.currentTime);
+          const hz = midiToFreq(midi);
+          const scoop = Math.max(0, p.scoop) * 100;
+          for (let i = 0; i < oscs.length; i++) {
+            oscs[i].frequency.setValueAtTime(hz, t);
+            // The pitch starts above the note and scoops down onto it, which is
+            // the hoover's own fall.
+            try {
+              oscs[i].detune.cancelScheduledValues(t);
+              oscs[i].detune.setValueAtTime(spread(i) + scoop, t);
+              oscs[i].detune.linearRampToValueAtTime(spread(i), t + 0.18);
+            } catch (e) {
+              /* ignore */
+            }
+          }
+        },
+        noteOff() {},
+        dispose() {
+          for (const osc of oscs) {
+            try {
+              osc.stop();
+            } catch (e) {
+              /* ignore */
+            }
+            osc.disconnect();
+          }
+          for (const g of gains) g.disconnect();
+          out.disconnect();
+          pitchIn.disconnect();
+        }
+      };
+    }
+  },
+
+  // Drawbar -----------------------------------------------------------------
+  //
+  // An organ stop from four drawbars, the first four harmonics of the note: the
+  // bars share one level between them, so pulling every one up makes a fuller
+  // stop rather than a louder one.
+  drawbar: {
+    name: 'Drawbar',
+    hue: 45,
+    params: [
+      R('fund', 'Fund', 0, 1, 0.9),
+      R('octave', 'Octave', 0, 1, 0.5),
+      R('twelfth', 'Twelfth', 0, 1, 0.3),
+      R('top', 'Top', 0, 1, 0.15),
+      R('level', 'Level', 0, 1, 0.7),
+      R('pitchAmt', 'Pitch CV', 0, 2, 1)
+    ],
+    inputs: [{ id: 'pitch', label: 'Pitch', kind: 'cv' }],
+    outputs: [{ id: 'out', label: 'Out', kind: 'audio' }],
+    create(engine, mod) {
+      const ctx = engine.ctx;
+      const p = mod.params;
+      const out = ctx.createGain();
+      out.gain.value = p.level;
+
+      const RATIOS = [1, 2, 3, 4];
+      const BARS = ['fund', 'octave', 'twelfth', 'top'];
+      const oscs = [];
+      const gains = [];
+      let base = midiToFreq(60);
+
+      for (let i = 0; i < RATIOS.length; i++) {
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.value = base * RATIOS[i];
+        const g = ctx.createGain();
+        g.gain.value = 0;
+        osc.connect(g);
+        g.connect(out);
+        osc.start();
+        oscs.push(osc);
+        gains.push(g);
+      }
+
+      const voice = (t, smooth) => {
+        let total = 0;
+        for (const bar of BARS) total += Math.max(0, p[bar] || 0);
+        for (let i = 0; i < BARS.length; i++) {
+          const level = total > 0 ? (Math.max(0, p[BARS[i]] || 0) / total) * 0.9 : 0;
+          if (smooth) gains[i].gain.setTargetAtTime(level, t, 0.02);
+          else gains[i].gain.value = level;
+        }
+      };
+      voice(ctx.currentTime, false);
+
+      const pitchIn = ctx.createGain();
+      pitchIn.gain.value = p.pitchAmt * 1200;
+      for (const osc of oscs) pitchIn.connect(osc.detune);
+
+      return {
+        inputs: { pitch: pitchIn },
+        outputs: { out },
+        setParam(key) {
+          const now = ctx.currentTime;
+          if (key === 'level') out.gain.setTargetAtTime(p.level, now, 0.02);
+          else if (key === 'pitchAmt') pitchIn.gain.setTargetAtTime(p.pitchAmt * 1200, now, 0.02);
+          else voice(now, true);
+        },
+        noteOn(midi, time) {
+          const t = Math.max(safeTime(time), ctx.currentTime);
+          base = midiToFreq(midi);
+          for (let i = 0; i < oscs.length; i++) {
+            oscs[i].frequency.setValueAtTime(base * RATIOS[i], t);
+          }
+        },
+        noteOff() {},
+        dispose() {
+          for (const osc of oscs) {
+            try {
+              osc.stop();
+            } catch (e) {
+              /* ignore */
+            }
+            osc.disconnect();
+          }
+          for (const g of gains) g.disconnect();
           out.disconnect();
           pitchIn.disconnect();
         }
@@ -4579,6 +5157,1066 @@ export const DEFS = {
     }
   },
 
+  // Click ------------------------------------------------------------------
+  //
+  // The smallest sound in the rack: a tick of noise with a short tone under it,
+  // for buttons, menus and anything else that wants a click rather than a note.
+  click: {
+    name: 'Click',
+    hue: 315,
+    params: [
+      L('tone', 'Tone', 600, 12000, 3500, 'hz'),
+      R('time', 'Time', 0.004, 0.06, 0.012, 0.001, 's'),
+      R('level', 'Level', 0, 1, 0.6)
+    ],
+    inputs: [],
+    outputs: [{ id: 'out', label: 'Out', kind: 'audio' }],
+    create(engine, mod) {
+      const ctx = engine.ctx;
+      const p = mod.params;
+      const out = ctx.createGain();
+      out.gain.value = p.level;
+
+      return {
+        inputs: {},
+        outputs: { out },
+        setParam(key) {
+          if (key === 'level') out.gain.setTargetAtTime(p.level, ctx.currentTime, 0.02);
+        },
+        noteOn(midi, time, vel = 1) {
+          const t = Math.max(safeTime(time), ctx.currentTime);
+          const len = Math.max(0.004, p.time);
+          const amp = Math.max(0.02, Math.min(1, vel)) * 0.8;
+
+          const src = ctx.createBufferSource();
+          src.buffer = engine.getNoise('white');
+          src.loop = true;
+          const bp = ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.Q.value = 2.5;
+          bp.frequency.value = clampHz(p.tone);
+          const ng = ctx.createGain();
+          ng.gain.setValueAtTime(amp, t);
+          ng.gain.exponentialRampToValueAtTime(0.0001, t + len);
+          src.connect(bp);
+          bp.connect(ng);
+          ng.connect(out);
+          src.start(t);
+          src.stop(t + len + 0.02);
+          src.onended = () => {
+            try {
+              src.disconnect();
+              bp.disconnect();
+              ng.disconnect();
+            } catch (e) {
+              /* ignore */
+            }
+          };
+
+          // A little tone under the tick, so it reads as a press rather than
+          // as a hiss.
+          const osc = ctx.createOscillator();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(clampHz(midiToFreq(midi) * 2), t);
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(amp * 0.35, t);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + len * 1.5);
+          osc.connect(g);
+          g.connect(out);
+          osc.start(t);
+          osc.stop(t + len * 1.5 + 0.02);
+          osc.onended = () => {
+            try {
+              osc.disconnect();
+              g.disconnect();
+            } catch (e) {
+              /* ignore */
+            }
+          };
+        },
+        noteOff() {},
+        dispose() {
+          out.disconnect();
+        }
+      };
+    }
+  },
+
+  // Pop --------------------------------------------------------------------
+  //
+  // A cork coming out: a click at the front and a tone popping onto the note
+  // from a little above it.
+  pop: {
+    name: 'Pop',
+    hue: 285,
+    params: [
+      R('drop', 'Drop', 0, 24, 7, 1, 'st'),
+      R('time', 'Time', 0.03, 0.5, 0.12, 0.01, 's'),
+      R('tone', 'Tone', 0, 1, 0.6),
+      R('level', 'Level', 0, 1, 0.6)
+    ],
+    inputs: [],
+    outputs: [{ id: 'out', label: 'Out', kind: 'audio' }],
+    create(engine, mod) {
+      const ctx = engine.ctx;
+      const p = mod.params;
+      const out = ctx.createGain();
+      out.gain.value = p.level;
+
+      return {
+        inputs: {},
+        outputs: { out },
+        setParam(key) {
+          if (key === 'level') out.gain.setTargetAtTime(p.level, ctx.currentTime, 0.02);
+        },
+        noteOn(midi, time, vel = 1) {
+          const t = Math.max(safeTime(time), ctx.currentTime);
+          const len = Math.max(0.03, p.time);
+          const base = clampHz(midiToFreq(midi));
+          const from = clampHz(base * Math.pow(2, (p.drop || 0) / 12));
+          const amp = Math.max(0.02, Math.min(1, vel)) * 0.7;
+
+          const osc = ctx.createOscillator();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(from, t);
+          osc.frequency.exponentialRampToValueAtTime(base, t + len * 0.5);
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.0001, t);
+          g.gain.linearRampToValueAtTime(amp, t + 0.003);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+          osc.connect(g);
+          g.connect(out);
+          osc.start(t);
+          osc.stop(t + len + 0.02);
+          osc.onended = () => {
+            try {
+              osc.disconnect();
+              g.disconnect();
+            } catch (e) {
+              /* ignore */
+            }
+          };
+
+          // The cork itself: a click of bright noise at the very start.
+          const src = ctx.createBufferSource();
+          src.buffer = engine.getNoise('white');
+          src.loop = true;
+          const hp = ctx.createBiquadFilter();
+          hp.type = 'highpass';
+          hp.frequency.value = clampHz(1200 + Math.max(0, Math.min(1, p.tone)) * 6000);
+          const ng = ctx.createGain();
+          ng.gain.setValueAtTime(amp * 0.5, t);
+          ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.008 + p.tone * 0.01);
+          src.connect(hp);
+          hp.connect(ng);
+          ng.connect(out);
+          src.start(t);
+          src.stop(t + 0.035);
+          src.onended = () => {
+            try {
+              src.disconnect();
+              hp.disconnect();
+              ng.disconnect();
+            } catch (e) {
+              /* ignore */
+            }
+          };
+        },
+        noteOff() {},
+        dispose() {
+          out.disconnect();
+        }
+      };
+    }
+  },
+
+  // Bloop -------------------------------------------------------------------
+  //
+  // A water drop: the tone rises by Rise and falls back as the surface closes
+  // over it.
+  bloop: {
+    name: 'Bloop',
+    hue: 195,
+    params: [
+      R('rise', 'Rise', 2, 24, 12, 1, 'st'),
+      L('time', 'Time', 0.05, 1, 0.18, 's'),
+      R('tune', 'Tune', -24, 24, 0, 1),
+      R('level', 'Level', 0, 1, 0.6)
+    ],
+    inputs: [],
+    outputs: [{ id: 'out', label: 'Out', kind: 'audio' }],
+    create(engine, mod) {
+      const ctx = engine.ctx;
+      const p = mod.params;
+      const out = ctx.createGain();
+      out.gain.value = p.level;
+
+      return {
+        inputs: {},
+        outputs: { out },
+        setParam(key) {
+          if (key === 'level') out.gain.setTargetAtTime(p.level, ctx.currentTime, 0.02);
+        },
+        noteOn(midi, time, vel = 1) {
+          const t = Math.max(safeTime(time), ctx.currentTime);
+          const len = Math.max(0.05, p.time);
+          const base = clampHz(midiToFreq(midi) * Math.pow(2, (p.tune || 0) / 12));
+          const top = clampHz(base * Math.pow(2, (p.rise || 0) / 12));
+          const amp = Math.max(0.02, Math.min(1, vel)) * 0.55;
+
+          const osc = ctx.createOscillator();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(base, t);
+          osc.frequency.exponentialRampToValueAtTime(top, t + len * 0.35);
+          osc.frequency.exponentialRampToValueAtTime(base * 0.8, t + len);
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.0001, t);
+          g.gain.linearRampToValueAtTime(amp, t + len * 0.12);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+          osc.connect(g);
+          g.connect(out);
+          osc.start(t);
+          osc.stop(t + len + 0.03);
+          osc.onended = () => {
+            try {
+              osc.disconnect();
+              g.disconnect();
+            } catch (e) {
+              /* ignore */
+            }
+          };
+        },
+        noteOff() {},
+        dispose() {
+          out.disconnect();
+        }
+      };
+    }
+  },
+
+  // Whoosh ------------------------------------------------------------------
+  //
+  // Air passing: a band of noise that opens as it comes and closes as it goes,
+  // so it reads as something moving past rather than as a sweep up or down.
+  whoosh: {
+    name: 'Whoosh',
+    hue: 175,
+    params: [
+      L('time', 'Time', 0.1, 2, 0.5, 's'),
+      L('tone', 'Tone', 200, 8000, 1200, 'hz'),
+      R('q', 'Q', 1, 18, 4, 0.5),
+      R('level', 'Level', 0, 1, 0.6)
+    ],
+    inputs: [],
+    outputs: [{ id: 'out', label: 'Out', kind: 'audio' }],
+    create(engine, mod) {
+      const ctx = engine.ctx;
+      const p = mod.params;
+      const out = ctx.createGain();
+      out.gain.value = p.level;
+
+      return {
+        inputs: {},
+        outputs: { out },
+        setParam(key) {
+          if (key === 'level') out.gain.setTargetAtTime(p.level, ctx.currentTime, 0.02);
+        },
+        noteOn(midi, time, vel = 1) {
+          const t = Math.max(safeTime(time), ctx.currentTime);
+          const len = Math.max(0.1, p.time);
+          // A narrow band passes little of the noise, so a high Q needs more
+          // gain to stay as loud as a wide one.
+          const amp = Math.max(0.02, Math.min(1, vel)) * 0.9 * Math.sqrt(Math.max(1, p.q));
+
+          const src = ctx.createBufferSource();
+          src.buffer = engine.getNoise('white');
+          src.loop = true;
+          const bp = ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.Q.value = Math.max(1, p.q);
+          bp.frequency.setValueAtTime(clampHz(p.tone * 0.4), t);
+          bp.frequency.exponentialRampToValueAtTime(clampHz(p.tone * 2.4), t + len * 0.45);
+          bp.frequency.exponentialRampToValueAtTime(clampHz(p.tone * 0.55), t + len);
+
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.0001, t);
+          g.gain.exponentialRampToValueAtTime(amp, t + len * 0.45);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+
+          src.connect(bp);
+          bp.connect(g);
+          g.connect(out);
+          src.start(t);
+          src.stop(t + len + 0.05);
+          src.onended = () => {
+            try {
+              src.disconnect();
+              bp.disconnect();
+              g.disconnect();
+            } catch (e) {
+              /* ignore */
+            }
+          };
+        },
+        noteOff() {},
+        dispose() {
+          out.disconnect();
+        }
+      };
+    }
+  },
+
+  // Whip --------------------------------------------------------------------
+  //
+  // A whip: the noise of the swing swells and then snaps shut, and the crack
+  // is the moment the band closes.
+  whip: {
+    name: 'Whip',
+    hue: 20,
+    params: [
+      R('time', 'Time', 0.05, 0.6, 0.2, 0.01, 's'),
+      R('tone', 'Tone', 0, 1, 0.7),
+      R('level', 'Level', 0, 1, 0.7)
+    ],
+    inputs: [],
+    outputs: [{ id: 'out', label: 'Out', kind: 'audio' }],
+    create(engine, mod) {
+      const ctx = engine.ctx;
+      const p = mod.params;
+      const out = ctx.createGain();
+      out.gain.value = p.level;
+
+      return {
+        inputs: {},
+        outputs: { out },
+        setParam(key) {
+          if (key === 'level') out.gain.setTargetAtTime(p.level, ctx.currentTime, 0.02);
+        },
+        noteOn(midi, time, vel = 1) {
+          const t = Math.max(safeTime(time), ctx.currentTime);
+          const len = Math.max(0.05, p.time);
+          const crack = t + len * 0.55;
+          const tone = Math.max(0, Math.min(1, p.tone));
+          const amp = Math.max(0.02, Math.min(1, vel)) * 0.8;
+
+          const src = ctx.createBufferSource();
+          src.buffer = engine.getNoise('white');
+          src.loop = true;
+          const bp = ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.Q.value = 2;
+          bp.frequency.setValueAtTime(clampHz(300 + tone * 900), t);
+          bp.frequency.exponentialRampToValueAtTime(clampHz(1500 + tone * 7000), crack);
+
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.0001, t);
+          g.gain.exponentialRampToValueAtTime(amp * 0.5, crack);
+          g.gain.setValueAtTime(amp, crack);
+          g.gain.exponentialRampToValueAtTime(0.0001, crack + len * 0.3);
+
+          src.connect(bp);
+          bp.connect(g);
+          g.connect(out);
+          src.start(t);
+          src.stop(t + len + 0.05);
+          src.onended = () => {
+            try {
+              src.disconnect();
+              bp.disconnect();
+              g.disconnect();
+            } catch (e) {
+              /* ignore */
+            }
+          };
+        },
+        noteOff() {},
+        dispose() {
+          out.disconnect();
+        }
+      };
+    }
+  },
+
+  // Gong --------------------------------------------------------------------
+  //
+  // A struck gong: Metal blends a harmonic ring into a bell's ratios, Swell
+  // lets the strike bloom rather than snap, and Decay lets it sound for seconds.
+  gong: {
+    name: 'Gong',
+    hue: 40,
+    params: [
+      L('decay', 'Decay', 0.8, 12, 4, 's'),
+      R('swell', 'Swell', 0.005, 0.5, 0.08, 0.005, 's'),
+      R('metal', 'Metal', 0, 1, 0.7),
+      R('tune', 'Tune', -24, 24, 0, 1),
+      R('level', 'Level', 0, 1, 0.6)
+    ],
+    inputs: [],
+    outputs: [{ id: 'out', label: 'Out', kind: 'audio' }],
+    create(engine, mod) {
+      const ctx = engine.ctx;
+      const p = mod.params;
+      const out = ctx.createGain();
+      out.gain.value = p.level;
+      // The gong's own ratios: a bell's, spread wider than Clang's.
+      const RATIOS = [1, 1.48, 2.03, 2.71, 3.42, 4.61];
+
+      return {
+        inputs: {},
+        outputs: { out },
+        setParam(key) {
+          if (key === 'level') out.gain.setTargetAtTime(p.level, ctx.currentTime, 0.02);
+        },
+        noteOn(midi, time, vel = 1) {
+          const t = Math.max(safeTime(time), ctx.currentTime);
+          const base = clampHz(midiToFreq(midi) * Math.pow(2, (p.tune || 0) / 12));
+          const metal = Math.max(0, Math.min(1, p.metal));
+          const len = Math.max(0.8, p.decay);
+          const amp = Math.max(0.02, Math.min(1, vel)) * 0.22;
+          const swell = Math.max(0.004, p.swell);
+
+          for (let i = 0; i < RATIOS.length; i++) {
+            const ratio = i + 1 + (RATIOS[i] - (i + 1)) * metal;
+            const f = base * ratio;
+            if (f > 16000) continue;
+            const plen = len * Math.pow(0.82, i);
+            const atk = swell * Math.pow(0.8, i);
+            const osc = ctx.createOscillator();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(f, t);
+            const g = ctx.createGain();
+            g.gain.setValueAtTime(0.0001, t);
+            g.gain.linearRampToValueAtTime(amp * Math.pow(0.72, i), t + atk);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(atk + 0.02, plen));
+            osc.connect(g);
+            g.connect(out);
+            osc.start(t);
+            osc.stop(t + plen + 0.1);
+            osc.onended = () => {
+              try {
+                osc.disconnect();
+                g.disconnect();
+              } catch (e) {
+                /* ignore */
+              }
+            };
+          }
+
+          // The mallet that set it ringing, buried under the bloom.
+          const nlen = 0.04 + swell;
+          const src = ctx.createBufferSource();
+          src.buffer = engine.getNoise('white');
+          src.loop = true;
+          const lp = ctx.createBiquadFilter();
+          lp.type = 'lowpass';
+          lp.frequency.value = clampHz(600 + 4000 * metal);
+          const ng = ctx.createGain();
+          ng.gain.setValueAtTime(0.0001, t);
+          ng.gain.linearRampToValueAtTime(amp * 0.5, t + 0.002);
+          ng.gain.exponentialRampToValueAtTime(0.0001, t + nlen);
+          src.connect(lp);
+          lp.connect(ng);
+          ng.connect(out);
+          src.start(t);
+          src.stop(t + nlen + 0.05);
+          src.onended = () => {
+            try {
+              src.disconnect();
+              lp.disconnect();
+              ng.disconnect();
+            } catch (e) {
+              /* ignore */
+            }
+          };
+        },
+        noteOff() {},
+        dispose() {
+          out.disconnect();
+        }
+      };
+    }
+  },
+
+  // Squeak ------------------------------------------------------------------
+  //
+  // A rubber squeak: the tone bends up by Bend and straight back down again,
+  // which is what a finger on wet rubber does.
+  squeak: {
+    name: 'Squeak',
+    hue: 320,
+    params: [
+      R('bend', 'Bend', 2, 30, 12, 1, 'st'),
+      R('time', 'Time', 0.04, 0.6, 0.16, 0.005, 's'),
+      R('tune', 'Tune', -24, 24, 0, 1),
+      R('level', 'Level', 0, 1, 0.5)
+    ],
+    inputs: [],
+    outputs: [{ id: 'out', label: 'Out', kind: 'audio' }],
+    create(engine, mod) {
+      const ctx = engine.ctx;
+      const p = mod.params;
+      const out = ctx.createGain();
+      out.gain.value = p.level;
+
+      return {
+        inputs: {},
+        outputs: { out },
+        setParam(key) {
+          if (key === 'level') out.gain.setTargetAtTime(p.level, ctx.currentTime, 0.02);
+        },
+        noteOn(midi, time, vel = 1) {
+          const t = Math.max(safeTime(time), ctx.currentTime);
+          const len = Math.max(0.04, p.time);
+          const base = clampHz(midiToFreq(midi) * Math.pow(2, (p.tune || 0) / 12));
+          const top = clampHz(base * Math.pow(2, (p.bend || 0) / 12));
+          const amp = Math.max(0.02, Math.min(1, vel)) * 0.45;
+
+          const osc = ctx.createOscillator();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(base, t);
+          osc.frequency.exponentialRampToValueAtTime(top, t + len * 0.45);
+          osc.frequency.exponentialRampToValueAtTime(clampHz(base * 0.9), t + len);
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.0001, t);
+          g.gain.linearRampToValueAtTime(amp, t + 0.005);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+          osc.connect(g);
+          g.connect(out);
+          osc.start(t);
+          osc.stop(t + len + 0.03);
+          osc.onended = () => {
+            try {
+              osc.disconnect();
+              g.disconnect();
+            } catch (e) {
+              /* ignore */
+            }
+          };
+        },
+        noteOff() {},
+        dispose() {
+          out.disconnect();
+        }
+      };
+    }
+  },
+
+  // Honk --------------------------------------------------------------------
+  //
+  // A comedy horn: two saws an octave below the note, starting Bend above it
+  // and dropping onto it, through a narrow filter.
+  honk: {
+    name: 'Honk',
+    hue: 55,
+    params: [
+      R('time', 'Time', 0.05, 1.5, 0.35, 0.01, 's'),
+      R('tone', 'Tone', 0, 1, 0.45),
+      R('bend', 'Bend', 0, 12, 3, 1, 'st'),
+      R('tune', 'Tune', -24, 24, -12, 1),
+      R('level', 'Level', 0, 1, 0.5)
+    ],
+    inputs: [],
+    outputs: [{ id: 'out', label: 'Out', kind: 'audio' }],
+    create(engine, mod) {
+      const ctx = engine.ctx;
+      const p = mod.params;
+      const out = ctx.createGain();
+      out.gain.value = p.level;
+
+      return {
+        inputs: {},
+        outputs: { out },
+        setParam(key) {
+          if (key === 'level') out.gain.setTargetAtTime(p.level, ctx.currentTime, 0.02);
+        },
+        noteOn(midi, time, vel = 1) {
+          const t = Math.max(safeTime(time), ctx.currentTime);
+          const len = Math.max(0.05, p.time);
+          const base = clampHz(midiToFreq(midi) * Math.pow(2, (p.tune || 0) / 12));
+          const from = clampHz(base * Math.pow(2, (p.bend || 0) / 12));
+          const amp = Math.max(0.02, Math.min(1, vel)) * 0.22;
+          const tone = Math.max(0, Math.min(1, p.tone));
+
+          const lp = ctx.createBiquadFilter();
+          lp.type = 'lowpass';
+          lp.Q.value = 3;
+          lp.frequency.value = clampHz(300 + tone * 4500);
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.0001, t);
+          g.gain.linearRampToValueAtTime(amp, t + 0.008);
+          g.gain.setValueAtTime(amp, t + len * 0.8);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+          lp.connect(g);
+          g.connect(out);
+
+          const oscs = [];
+          for (let i = 0; i < 2; i++) {
+            const osc = ctx.createOscillator();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(from, t);
+            osc.frequency.exponentialRampToValueAtTime(base, t + 0.06);
+            osc.detune.value = i === 0 ? -9 : 9;
+            osc.connect(lp);
+            osc.start(t);
+            osc.stop(t + len + 0.03);
+            osc.onended = () => {
+              try {
+                osc.disconnect();
+              } catch (e) {
+                /* ignore */
+              }
+            };
+            oscs.push(osc);
+          }
+
+          // The filter and its gain belong to the note, so they are unplugged
+          // once the last of the two saws has stopped.
+          const last = oscs[oscs.length - 1];
+          if (last) {
+            last.onended = () => {
+              try {
+                lp.disconnect();
+                g.disconnect();
+              } catch (e) {
+                /* ignore */
+              }
+            };
+          }
+        },
+        noteOff() {},
+        dispose() {
+          out.disconnect();
+        }
+      };
+    }
+  },
+
+  // Alarm -------------------------------------------------------------------
+  //
+  // A beeping alarm: the note and one Interval above it, alternating at Rate
+  // for as long as Time. A siren wails; an alarm beeps.
+  alarm: {
+    name: 'Alarm',
+    hue: 0,
+    params: [
+      R('rate', 'Rate', 1, 12, 4, 0.1, 'hz'),
+      L('time', 'Time', 0.3, 4, 1.6, 's'),
+      R('interval', 'Interval', 0, 12, 7, 1, 'st'),
+      R('level', 'Level', 0, 1, 0.5)
+    ],
+    inputs: [],
+    outputs: [{ id: 'out', label: 'Out', kind: 'audio' }],
+    create(engine, mod) {
+      const ctx = engine.ctx;
+      const p = mod.params;
+      const out = ctx.createGain();
+      out.gain.value = p.level;
+
+      return {
+        inputs: {},
+        outputs: { out },
+        setParam(key) {
+          if (key === 'level') out.gain.setTargetAtTime(p.level, ctx.currentTime, 0.02);
+        },
+        noteOn(midi, time, vel = 1) {
+          const t = Math.max(safeTime(time), ctx.currentTime);
+          const len = Math.max(0.3, p.time);
+          const rate = Math.max(0.5, p.rate);
+          const beeps = Math.max(1, Math.round(len * rate));
+          const step = len / beeps;
+          const base = clampHz(midiToFreq(midi));
+          const high = clampHz(base * Math.pow(2, (p.interval || 0) / 12));
+          const amp = Math.max(0.02, Math.min(1, vel)) * 0.3;
+
+          for (let i = 0; i < beeps; i++) {
+            const at = t + i * step;
+            const osc = ctx.createOscillator();
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(i % 2 === 1 ? high : base, at);
+            const g = ctx.createGain();
+            g.gain.setValueAtTime(0.0001, at);
+            g.gain.linearRampToValueAtTime(amp, at + 0.004);
+            g.gain.exponentialRampToValueAtTime(0.0001, at + step * 0.6);
+            osc.connect(g);
+            g.connect(out);
+            osc.start(at);
+            osc.stop(at + step * 0.7);
+            osc.onended = () => {
+              try {
+                osc.disconnect();
+                g.disconnect();
+              } catch (e) {
+                /* ignore */
+              }
+            };
+          }
+        },
+        noteOff() {},
+        dispose() {
+          out.disconnect();
+        }
+      };
+    }
+  },
+
+  // Ratchet -----------------------------------------------------------------
+  //
+  // A ratchet wheel turning: Ticks quick clicks of filtered noise, quieter as
+  // they run down.
+  ratchet: {
+    name: 'Ratchet',
+    hue: 60,
+    params: [
+      R('ticks', 'Ticks', 2, 16, 6, 1),
+      L('time', 'Time', 0.1, 2, 0.5, 's'),
+      R('tone', 'Tone', 0, 1, 0.6),
+      R('level', 'Level', 0, 1, 0.55)
+    ],
+    inputs: [],
+    outputs: [{ id: 'out', label: 'Out', kind: 'audio' }],
+    create(engine, mod) {
+      const ctx = engine.ctx;
+      const p = mod.params;
+      const out = ctx.createGain();
+      out.gain.value = p.level;
+
+      return {
+        inputs: {},
+        outputs: { out },
+        setParam(key) {
+          if (key === 'level') out.gain.setTargetAtTime(p.level, ctx.currentTime, 0.02);
+        },
+        noteOn(midi, time, vel = 1) {
+          const t = Math.max(safeTime(time), ctx.currentTime);
+          const len = Math.max(0.1, p.time);
+          const ticks = Math.max(2, Math.min(16, Math.round(p.ticks)));
+          const step = len / ticks;
+          const amp = Math.max(0.02, Math.min(1, vel)) * 0.5;
+          const tone = Math.max(0, Math.min(1, p.tone));
+
+          for (let i = 0; i < ticks; i++) {
+            const at = t + i * step;
+            const src = ctx.createBufferSource();
+            src.buffer = engine.getNoise('white');
+            src.loop = true;
+            const bp = ctx.createBiquadFilter();
+            bp.type = 'bandpass';
+            bp.Q.value = 3;
+            bp.frequency.value = clampHz(500 + tone * 6000);
+            const g = ctx.createGain();
+            g.gain.setValueAtTime(amp * (1 - (i / ticks) * 0.6), at);
+            g.gain.exponentialRampToValueAtTime(0.0001, at + 0.014);
+            src.connect(bp);
+            bp.connect(g);
+            g.connect(out);
+            src.start(at);
+            src.stop(at + 0.03);
+            src.onended = () => {
+              try {
+                src.disconnect();
+                bp.disconnect();
+                g.disconnect();
+              } catch (e) {
+                /* ignore */
+              }
+            };
+          }
+        },
+        noteOff() {},
+        dispose() {
+          out.disconnect();
+        }
+      };
+    }
+  },
+
+  // Growl -------------------------------------------------------------------
+  //
+  // A monster growl: a low saw driven hard, its pitch shaken the whole time.
+  // It sounds for as long as the key is held.
+  growl: {
+    name: 'Growl',
+    hue: 100,
+    params: [
+      L('tone', 'Tone', 200, 6000, 900, 'hz'),
+      R('rough', 'Rough', 0, 1, 0.6),
+      R('rate', 'Rate', 3, 30, 11, 0.5, 'hz'),
+      R('level', 'Level', 0, 1, 0.55)
+    ],
+    inputs: [],
+    outputs: [{ id: 'out', label: 'Out', kind: 'audio' }],
+    create(engine, mod) {
+      const ctx = engine.ctx;
+      const p = mod.params;
+      const out = ctx.createGain();
+      out.gain.value = p.level;
+
+      const held = heldVoices(
+        ctx,
+        (midi, t, vel) => {
+          const amp = Math.max(0.02, Math.min(1, vel)) * 0.28;
+          const base = clampHz(midiToFreq(midi) * 0.5);
+          const rough = Math.max(0, Math.min(1, p.rough));
+          const nodes = [];
+          const sources = [];
+
+          const gain = ctx.createGain();
+          gain.gain.setValueAtTime(0.0001, t);
+          gain.gain.linearRampToValueAtTime(amp, t + 0.03);
+          gain.connect(out);
+          nodes.push(gain);
+
+          const osc = ctx.createOscillator();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(base, t);
+          const shaper = ctx.createWaveShaper();
+          shaper.curve = softClipCurve(rough);
+          shaper.oversample = '2x';
+          const lp = ctx.createBiquadFilter();
+          lp.type = 'lowpass';
+          lp.Q.value = 3;
+          lp.frequency.value = clampHz(p.tone);
+          osc.connect(shaper);
+          shaper.connect(lp);
+          lp.connect(gain);
+          osc.start(t);
+          nodes.push(osc, shaper, lp);
+          sources.push(osc);
+
+          const lfo = ctx.createOscillator();
+          lfo.type = 'sine';
+          lfo.frequency.value = Math.max(1, p.rate);
+          const lfoAmt = ctx.createGain();
+          lfoAmt.gain.value = rough * 90;
+          lfo.connect(lfoAmt);
+          lfoAmt.connect(osc.detune);
+          lfo.start(t);
+          nodes.push(lfo, lfoAmt);
+          sources.push(lfo);
+
+          return { gain, sources, nodes };
+        },
+        { release: 0.2, max: 6 }
+      );
+
+      return {
+        inputs: {},
+        outputs: { out },
+        setParam(key) {
+          if (key === 'level') out.gain.setTargetAtTime(p.level, ctx.currentTime, 0.02);
+        },
+        noteOn(midi, time, vel) {
+          held.noteOn(midi, time, vel);
+        },
+        noteOff(midi, time) {
+          held.noteOff(midi, time);
+        },
+        dispose() {
+          held.dispose();
+          out.disconnect();
+        }
+      };
+    }
+  },
+
+  // Wind --------------------------------------------------------------------
+  //
+  // Wind in the air: pink noise through a band that swells and falls, so it
+  // gusts for as long as the key is held. Q sets how focused the wind is.
+  wind: {
+    name: 'Wind',
+    hue: 195,
+    params: [
+      L('tone', 'Tone', 200, 6000, 900, 'hz'),
+      R('rate', 'Rate', 0.02, 1, 0.12, 0.01, 'hz'),
+      R('q', 'Q', 0.5, 8, 1.6, 0.1),
+      R('level', 'Level', 0, 1, 0.6)
+    ],
+    inputs: [],
+    outputs: [{ id: 'out', label: 'Out', kind: 'audio' }],
+    create(engine, mod) {
+      const ctx = engine.ctx;
+      const p = mod.params;
+      const out = ctx.createGain();
+      out.gain.value = p.level;
+
+      const held = heldVoices(
+        ctx,
+        (midi, t, vel) => {
+          const amp = Math.max(0.02, Math.min(1, vel)) * 0.9;
+          const tone = clampHz(p.tone);
+          const q = Math.max(0.5, p.q);
+          const nodes = [];
+          const sources = [];
+
+          const gain = ctx.createGain();
+          gain.gain.setValueAtTime(0.0001, t);
+          gain.gain.linearRampToValueAtTime(amp * 0.6, t + 0.8);
+          gain.connect(out);
+          nodes.push(gain);
+
+          const air = ctx.createBufferSource();
+          air.buffer = engine.getNoise('pink');
+          air.loop = true;
+
+          const bp = ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.Q.value = q;
+          bp.frequency.value = tone;
+          bp.connect(gain);
+
+          // A second, quieter band an octave and a half up, so the wind has
+          // air above it rather than only a hum.
+          const top = ctx.createBiquadFilter();
+          top.type = 'bandpass';
+          top.Q.value = q * 0.7;
+          top.frequency.value = clampHz(tone * 2.6);
+          const topGain = ctx.createGain();
+          topGain.gain.value = 0.35;
+          top.connect(topGain);
+          topGain.connect(gain);
+
+          air.connect(bp);
+          air.connect(top);
+          air.start(t);
+          nodes.push(air, bp, top, topGain);
+          sources.push(air);
+
+          // The gust: a slow swell over the level, so the wind never sits flat.
+          const lfo = ctx.createOscillator();
+          lfo.type = 'sine';
+          lfo.frequency.value = Math.max(0.02, p.rate);
+          const lfoAmt = ctx.createGain();
+          lfoAmt.gain.value = amp * 0.3;
+          lfo.connect(lfoAmt);
+          lfoAmt.connect(gain.gain);
+          lfo.start(t);
+          nodes.push(lfo, lfoAmt);
+          sources.push(lfo);
+
+          return { gain, sources, nodes };
+        },
+        { release: 0.8, max: 4 }
+      );
+
+      return {
+        inputs: {},
+        outputs: { out },
+        setParam(key) {
+          if (key === 'level') out.gain.setTargetAtTime(p.level, ctx.currentTime, 0.02);
+        },
+        noteOn(midi, time, vel) {
+          held.noteOn(midi, time, vel);
+        },
+        noteOff(midi, time) {
+          held.noteOff(midi, time);
+        },
+        dispose() {
+          held.dispose();
+          out.disconnect();
+        }
+      };
+    }
+  },
+
+  // Motor -------------------------------------------------------------------
+  //
+  // An engine running: a low saw and a square an octave up through a soft clip,
+  // wobbling as it turns. It runs for as long as the key is held.
+  motor: {
+    name: 'Motor',
+    hue: 25,
+    params: [
+      L('tone', 'Tone', 200, 4000, 700, 'hz'),
+      R('rate', 'Rate', 1, 30, 8, 0.1, 'hz'),
+      R('wobble', 'Wobble', 0, 1, 0.3),
+      R('level', 'Level', 0, 1, 0.5)
+    ],
+    inputs: [],
+    outputs: [{ id: 'out', label: 'Out', kind: 'audio' }],
+    create(engine, mod) {
+      const ctx = engine.ctx;
+      const p = mod.params;
+      const out = ctx.createGain();
+      out.gain.value = p.level;
+
+      const held = heldVoices(
+        ctx,
+        (midi, t, vel) => {
+          const amp = Math.max(0.02, Math.min(1, vel)) * 0.22;
+          const base = clampHz(midiToFreq(midi) * 0.5);
+          const nodes = [];
+          const sources = [];
+
+          const gain = ctx.createGain();
+          gain.gain.setValueAtTime(0.0001, t);
+          gain.gain.linearRampToValueAtTime(amp, t + 0.05);
+          gain.connect(out);
+          nodes.push(gain);
+
+          const shaper = ctx.createWaveShaper();
+          shaper.curve = softClipCurve(0.4);
+          shaper.oversample = '2x';
+          const lp = ctx.createBiquadFilter();
+          lp.type = 'lowpass';
+          lp.Q.value = 2;
+          lp.frequency.value = clampHz(p.tone);
+          shaper.connect(lp);
+          lp.connect(gain);
+          nodes.push(shaper, lp);
+
+          const oscs = [];
+          for (let i = 0; i < 2; i++) {
+            const osc = ctx.createOscillator();
+            osc.type = i === 0 ? 'sawtooth' : 'square';
+            osc.frequency.setValueAtTime(base * (i === 0 ? 1 : 2), t);
+            const g = ctx.createGain();
+            g.gain.value = i === 0 ? 0.8 : 0.35;
+            osc.connect(g);
+            g.connect(shaper);
+            osc.start(t);
+            oscs.push(osc);
+            nodes.push(osc, g);
+            sources.push(osc);
+          }
+
+          // The wobble of a motor that is not quite running true.
+          const lfo = ctx.createOscillator();
+          lfo.type = 'sine';
+          lfo.frequency.value = Math.max(1, p.rate);
+          const lfoAmt = ctx.createGain();
+          lfoAmt.gain.value = Math.max(0, Math.min(1, p.wobble)) * 60;
+          lfo.connect(lfoAmt);
+          for (const osc of oscs) lfoAmt.connect(osc.detune);
+          lfo.start(t);
+          nodes.push(lfo, lfoAmt);
+          sources.push(lfo);
+
+          return { gain, sources, nodes };
+        },
+        { release: 0.3, max: 6 }
+      );
+
+      return {
+        inputs: {},
+        outputs: { out },
+        setParam(key) {
+          if (key === 'level') out.gain.setTargetAtTime(p.level, ctx.currentTime, 0.02);
+        },
+        noteOn(midi, time, vel) {
+          held.noteOn(midi, time, vel);
+        },
+        noteOff(midi, time) {
+          held.noteOff(midi, time);
+        },
+        dispose() {
+          held.dispose();
+          out.disconnect();
+        }
+      };
+    }
+  },
+
   pluck: {
     name: 'Pluck',
     hue: 45,
@@ -4684,6 +6322,267 @@ export const DEFS = {
         noteOff() {},
         dispose() {
           while (voices.length) dropVoice(voices[0]);
+          out.disconnect();
+          pitchIn.disconnect();
+        }
+      };
+    }
+  },
+
+  // Drone ------------------------------------------------------------------
+  //
+  // A held pad: three saws a little apart, a filter that drifts the whole time
+  // it sounds, and a breath of air over them. It is played rather than
+  // retriggered, so it rings for as long as the key is down.
+  drone: {
+    name: 'Drone',
+    hue: 35,
+    params: [
+      L('tone', 'Tone', 120, 9000, 1500, 'hz'),
+      R('rate', 'Rate', 0.02, 2, 0.16, 0.01, 'hz'),
+      R('detune', 'Detune', 0, 1, 0.4),
+      R('air', 'Air', 0, 1, 0.25),
+      R('level', 'Level', 0, 1, 0.5),
+      R('pitchAmt', 'Pitch CV', 0, 2, 1)
+    ],
+    inputs: [{ id: 'pitch', label: 'Pitch', kind: 'cv' }],
+    outputs: [{ id: 'out', label: 'Out', kind: 'audio' }],
+    create(engine, mod) {
+      const ctx = engine.ctx;
+      const p = mod.params;
+      const out = ctx.createGain();
+      out.gain.value = p.level;
+      const pitchIn = ctx.createGain();
+      pitchIn.gain.value = p.pitchAmt * 1200;
+
+      const held = heldVoices(
+        ctx,
+        (midi, t, vel) => {
+          const amp = Math.max(0.02, Math.min(1, vel)) * 0.16;
+          const hz = clampHz(midiToFreq(midi));
+          const tone = clampHz(p.tone);
+          const nodes = [];
+          const sources = [];
+          const oscs = [];
+
+          const gain = ctx.createGain();
+          gain.gain.setValueAtTime(0.0001, t);
+          gain.gain.linearRampToValueAtTime(amp, t + 0.4);
+          gain.connect(out);
+          nodes.push(gain);
+
+          const lp = ctx.createBiquadFilter();
+          lp.type = 'lowpass';
+          lp.Q.value = 1.4;
+          lp.frequency.setValueAtTime(tone, t);
+          lp.connect(gain);
+          nodes.push(lp);
+
+          // The filter drifts the whole time it is held, so the pad never
+          // settles on one colour.
+          const lfo = ctx.createOscillator();
+          lfo.type = 'sine';
+          lfo.frequency.value = Math.max(0.02, p.rate);
+          const lfoAmt = ctx.createGain();
+          lfoAmt.gain.value = tone * 0.35;
+          lfo.connect(lfoAmt);
+          lfoAmt.connect(lp.frequency);
+          lfo.start(t);
+          nodes.push(lfo, lfoAmt);
+          sources.push(lfo);
+
+          for (let i = 0; i < 3; i++) {
+            const osc = ctx.createOscillator();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(hz, t);
+            osc.detune.value = (i - 1) * 16 * p.detune;
+            osc.connect(lp);
+            pitchIn.connect(osc.detune);
+            osc.start(t);
+            oscs.push(osc);
+            nodes.push(osc);
+            sources.push(osc);
+          }
+
+          if (p.air > 0.01) {
+            const air = ctx.createBufferSource();
+            air.buffer = engine.getNoise('pink');
+            air.loop = true;
+            const bp = ctx.createBiquadFilter();
+            bp.type = 'bandpass';
+            bp.Q.value = 0.8;
+            bp.frequency.value = clampHz(tone * 1.8);
+            const airGain = ctx.createGain();
+            airGain.gain.value = amp * 0.9 * p.air;
+            air.connect(bp);
+            bp.connect(airGain);
+            airGain.connect(gain);
+            air.start(t);
+            nodes.push(air, bp, airGain);
+            sources.push(air);
+          }
+
+          return {
+            gain,
+            sources,
+            nodes,
+            disarm() {
+              for (const osc of oscs) {
+                try {
+                  pitchIn.disconnect(osc.detune);
+                } catch (e) {
+                  /* already gone */
+                }
+              }
+            }
+          };
+        },
+        { release: 0.6, max: 6 }
+      );
+
+      return {
+        inputs: { pitch: pitchIn },
+        outputs: { out },
+        setParam(key) {
+          const now = ctx.currentTime;
+          if (key === 'level') out.gain.setTargetAtTime(p.level, now, 0.02);
+          else if (key === 'pitchAmt') pitchIn.gain.setTargetAtTime(p.pitchAmt * 1200, now, 0.02);
+        },
+        noteOn(midi, time, vel) {
+          held.noteOn(midi, time, vel);
+        },
+        noteOff(midi, time) {
+          held.noteOff(midi, time);
+        },
+        dispose() {
+          held.dispose();
+          out.disconnect();
+          pitchIn.disconnect();
+        }
+      };
+    }
+  },
+
+  // Bow ---------------------------------------------------------------------
+  //
+  // A bowed string: a saw through a resonant filter with the bow's own friction
+  // as a band of noise over it, and a vibrato in the finger on the string. It
+  // holds while the key is held and lets go when it is lifted.
+  bow: {
+    name: 'Bow',
+    hue: 35,
+    params: [
+      L('tone', 'Tone', 300, 9000, 2400, 'hz'),
+      R('bow', 'Bow', 0, 1, 0.5),
+      R('vib', 'Vibrato', 0, 8, 1.2, 0.1, 'st'),
+      R('level', 'Level', 0, 1, 0.55),
+      R('pitchAmt', 'Pitch CV', 0, 2, 1)
+    ],
+    inputs: [{ id: 'pitch', label: 'Pitch', kind: 'cv' }],
+    outputs: [{ id: 'out', label: 'Out', kind: 'audio' }],
+    create(engine, mod) {
+      const ctx = engine.ctx;
+      const p = mod.params;
+      const out = ctx.createGain();
+      out.gain.value = p.level;
+      const pitchIn = ctx.createGain();
+      pitchIn.gain.value = p.pitchAmt * 1200;
+
+      const held = heldVoices(
+        ctx,
+        (midi, t, vel) => {
+          const amp = Math.max(0.02, Math.min(1, vel)) * 0.22;
+          const hz = clampHz(midiToFreq(midi));
+          const tone = clampHz(p.tone);
+          const nodes = [];
+          const sources = [];
+
+          const gain = ctx.createGain();
+          gain.gain.setValueAtTime(0.0001, t);
+          gain.gain.linearRampToValueAtTime(amp, t + 0.15);
+          gain.connect(out);
+          nodes.push(gain);
+
+          const lp = ctx.createBiquadFilter();
+          lp.type = 'lowpass';
+          lp.Q.value = 2.2;
+          lp.frequency.value = tone;
+          lp.connect(gain);
+          nodes.push(lp);
+
+          const osc = ctx.createOscillator();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(hz, t);
+          osc.connect(lp);
+          pitchIn.connect(osc.detune);
+          osc.start(t);
+          nodes.push(osc);
+          sources.push(osc);
+
+          // The bow itself: the friction of the hair on the string is heard as
+          // a band of noise above the note.
+          const friction = ctx.createBufferSource();
+          friction.buffer = engine.getNoise('white');
+          friction.loop = true;
+          const bp = ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.Q.value = 1.4;
+          bp.frequency.value = clampHz(tone * 2.2);
+          const fg = ctx.createGain();
+          fg.gain.value = amp * 1.2 * Math.max(0, Math.min(1, p.bow));
+          friction.connect(bp);
+          bp.connect(fg);
+          fg.connect(gain);
+          friction.start(t);
+          nodes.push(friction, bp, fg);
+          sources.push(friction);
+
+          // A finger held on the string never stops moving.
+          if (p.vib > 0.01) {
+            const vibLfo = ctx.createOscillator();
+            vibLfo.type = 'sine';
+            vibLfo.frequency.value = 5.5;
+            const vibAmt = ctx.createGain();
+            vibAmt.gain.value = p.vib * 100;
+            vibLfo.connect(vibAmt);
+            vibAmt.connect(osc.detune);
+            vibLfo.start(t);
+            nodes.push(vibLfo, vibAmt);
+            sources.push(vibLfo);
+          }
+
+          return {
+            gain,
+            sources,
+            nodes,
+            disarm() {
+              try {
+                pitchIn.disconnect(osc.detune);
+              } catch (e) {
+                /* already gone */
+              }
+            }
+          };
+        },
+        { release: 0.3, max: 6 }
+      );
+
+      return {
+        inputs: { pitch: pitchIn },
+        outputs: { out },
+        setParam(key) {
+          const now = ctx.currentTime;
+          if (key === 'level') out.gain.setTargetAtTime(p.level, now, 0.02);
+          else if (key === 'pitchAmt') pitchIn.gain.setTargetAtTime(p.pitchAmt * 1200, now, 0.02);
+        },
+        noteOn(midi, time, vel) {
+          held.noteOn(midi, time, vel);
+        },
+        noteOff(midi, time) {
+          held.noteOff(midi, time);
+        },
+        dispose() {
+          held.dispose();
           out.disconnect();
           pitchIn.disconnect();
         }
@@ -5209,24 +7108,29 @@ export const MODULE_GROUPS = [
     label: 'Oscillators',
     hue: 200,
     words: 'osc oscillator synth synthesiser voice tone pitch lead drone sound source',
-    types: ['vco', 'harmonic', 'sync', 'metal', 'chip', 'supersaw', 'fmosc', 'pulse', 'wavetable', 'vox']
+    types: [
+      'vco', 'harmonic', 'sync', 'metal', 'chip', 'supersaw', 'fmosc', 'pulse', 'wavetable',
+      'vox', 'sub', 'pdo', 'vector', 'hoover', 'drawbar'
+    ]
   },
   {
     id: 'source',
     label: 'Sound generators',
     hue: 35,
-    words: 'source sound instrument sample noise string gen generator texture',
-    types: ['noise', 'sampler', 'pluck']
+    words: 'source sound instrument sample noise string gen generator texture pad held',
+    types: ['noise', 'sampler', 'pluck', 'drone', 'bow']
   },
   {
     id: 'gen',
     label: 'Sound effects',
     hue: 315,
-    words: 'gen generator sfx one-shot percussion hit drum effect fx',
+    words: 'gen generator sfx one-shot percussion hit drum effect fx held loop',
     types: [
       'drum', 'zap', 'riser', 'clang', 'boom', 'blip', 'ping', 'siren', 'whistle', 'glass',
       'splash', 'bounce', 'sparkle', 'thunder', 'subdrop', 'clap', 'cowbell', 'boing', 'buzz',
-      'tweet', 'glitch', 'bell', 'marimba', 'shaker', 'tom', 'crash', 'chord', 'downlifter'
+      'tweet', 'glitch', 'bell', 'marimba', 'shaker', 'tom', 'crash', 'chord', 'downlifter',
+      'click', 'pop', 'bloop', 'whoosh', 'whip', 'gong', 'squeak', 'honk', 'alarm', 'ratchet',
+      'growl', 'wind', 'motor'
     ]
   },
   {
@@ -5363,5 +7267,25 @@ export const MODULE_INFO = {
   harmonic: 'Harmonic — an additive oscillator: Partials sets how many harmonics it has, Bright tilts them from a mellow fundamental to a full, buzzy top, and Even blends a hollow, square-like tone into a rich one. Organ stops and bell tones live here.',
   sync: 'Sync — a hard-synced saw: the cycle restarts Ratio times per note, so the saw is cut short again and again. Low ratios growl, high ones scream — sweep Ratio for a classic sync lead.',
   metal: 'Metal — five sine partials that slide from the harmonic series into the inharmonic ratios of a struck bar. Inharmonic sets how bell-like it is, Tone softens it.',
-  chip: 'Chip — a chiptune oscillator: a pulse wave with a square an octave below it. Width thins the pulse, Sub mixes the low square in for a chiptune bass.'
+  chip: 'Chip — a chiptune oscillator: a pulse wave with a square an octave below it. Width thins the pulse, Sub mixes the low square in for a chiptune bass.',
+  sub: 'Sub — a bass oscillator: the note\'s own wave over a sine an octave below it. Drive adds the harmonics a phone\'s speaker needs to play a bass at all, since it cannot carry the fundamental.',
+  pdo: 'PD — a phase-distortion oscillator: Amount squeezes the sine\'s own cycle, so it goes from pure to bright and buzzy without a filter. Octave and Fine keep it in tune.',
+  vector: 'Vector — two wavetables in one oscillator. From and To pick the tables and Morph blends between them, so a tone can change shape while it plays.',
+  hoover: 'Hoover — three detuned pulses with a pitch Scoop on every key: the rave lead that starts above the note and falls onto it. Width thins the pulses, Detune sets how far apart they sit.',
+  drawbar: 'Drawbar — an organ stop from four drawbars: Fund, Octave, Twelfth and Top are the first four harmonics. The bars share one level, so pulling them all up makes the stop fuller rather than louder.',
+  drone: 'Drone — a held pad: three saws a little apart, a filter that drifts the whole time it sounds, and a breath of Air. It rings for as long as the key is held, and lets go when it is lifted.',
+  bow: 'Bow — a bowed string: a saw through a resonant filter with the bow\'s own friction over it and a Vibrato in the finger. It sounds for as long as the key is held.',
+  click: 'Click — a tick for interface sounds: a tiny band of noise with a short tone under it, as long as Time.',
+  pop: 'Pop — a cork coming out: a click at the front and a tone that pops onto the note from Drop semitones above it.',
+  bloop: 'Bloop — a water drop: a sine rising by Rise and falling back again, with Time setting how long the drop takes.',
+  whoosh: 'Whoosh — air passing: a band of noise that opens as it comes and closes as it goes. Tone is where the band sits and Q how narrow it is.',
+  whip: 'Whip — a whip crack: a band of noise swelling through the swing and snapping shut into the crack. Time is the swing and the crack together.',
+  gong: 'Gong — a struck gong: Metal blends a harmonic ring into a bell, Swell lets the strike bloom rather than snap, and Decay lets it sound for seconds.',
+  squeak: 'Squeak — a rubber squeak: a tone bending up by Bend and straight back down again, the way a finger on wet rubber moves.',
+  honk: 'Honk — a comedy horn: two saws an octave below the note, starting Bend above it and dropping onto it through a narrow filter.',
+  alarm: 'Alarm — a beeping alarm: the note and one Interval above it, alternating at Rate for as long as Time. A siren wails; an alarm beeps.',
+  ratchet: 'Ratchet — a ratchet wheel turning: Ticks quick clicks of filtered noise, quieter as they run down over Time.',
+  growl: 'Growl — a monster growl: a low saw driven hard with its pitch shaken. Rough sets the grit and the shake, and it sounds for as long as the key is held.',
+  wind: 'Wind — wind in the air: pink noise through a band that swells and falls at Rate, so it gusts while the key is held. Q sets how focused it is.',
+  motor: 'Motor — an engine running: a saw and a square an octave up through a soft clip, wobbling as it turns. It runs for as long as the key is held.'
 };

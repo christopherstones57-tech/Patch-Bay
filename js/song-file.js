@@ -23,16 +23,16 @@ import {
   NOTE_CHANNEL_COUNT,
   MAX_CHANNEL_VOLUME,
   setChannel
-} from './app.js?v=13';
-import { encodeWav, downloadBlob, exportFileName } from './export.js?v=13';
-import { cleanEvents, cleanRack } from './persist.js?v=13';
+} from './app.js?v=14';
+import { encodeWav, downloadBlob, exportFileName } from './export.js?v=14';
+import { cleanEvents, cleanRack } from './persist.js?v=14';
 import {
   stopPlayback,
   stopRecordingNow,
   updateSongInfo,
   renderKeyboard
-} from './keyboard.js?v=13';
-import { decodeSampleFile } from './decode-audio.js?v=13';
+} from './keyboard.js?v=14';
+import { decodeSampleFile } from './decode-audio.js?v=14';
 
 const SONG_FORMAT = 'patchbay-song';
 const SONG_VERSION = 1;
