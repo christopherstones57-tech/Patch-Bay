@@ -298,6 +298,7 @@ button.on {
    the title row, in the same quiet grey as the counter beside it, so the tune's
    name keeps its width and nothing new is asked of a thumb. */
 .about-link {
+  position: relative;
   flex: 0 0 auto;
   padding: 3px 8px;
   border: 1px solid #24303c;
@@ -312,8 +313,24 @@ button.on {
   white-space: nowrap;
   color: var(--muted);
   -webkit-tap-highlight-color: transparent;
+  /* A tap on a link is the browser's to handle, and the double-tap-to-zoom delay
+     is not: this takes the link out of it, so the first tap opens the page. */
+  touch-action: manipulation;
 }
-.about-link:active { color: var(--accent); border-color: #2f7d83; }
+/* The word is kept small so the tune's name keeps its width, but a word that
+   size is a target a thumb misses: this reaches a finger's 44 points around it
+   without taking any of that width from the rest of the row. A press on it is
+   the link's press, wherever inside it the finger landed. */
+.about-link::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  transform: translate(-50%, -50%);
+}
+.about-link:active { color: var(--accent); border-color: #2f7d83; background: linear-gradient(#16303a, #0d1a20); }
 @media (hover: hover) {
   .about-link:hover { color: var(--accent); border-color: #2f7d83; }
 }
@@ -363,8 +380,9 @@ button.on {
   .viewer-count { font-size: 7px; padding: 2px 5px; gap: 0; }
   .viewer-stat b { font-size: 10px; }
 
-  /* The link to the page that explains the app: smaller still, still a target. */
-  .about-link { font-size: 7px; padding: 2px 5px; }
+  /* The link to the page that explains the app: still a small word at the end
+     of the row, but read as a thing to press rather than as a caption. */
+  .about-link { font-size: 9px; padding: 3px 7px; }
 
   /* Vol and BPM, on a narrower track. */
   .mini { font-size: 9px; gap: 3px; }
