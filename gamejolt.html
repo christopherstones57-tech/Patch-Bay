@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d12">
+<title>Patch Bay on Game Jolt — the form, ready to copy</title>
+<meta name="description" content="Every field of Game Jolt's Add a Game form for Patch Bay — title, path, website, stage, tags, rating, description and the release's version — with a Copy button each.">
+<meta name="robots" content="noindex">
+<style>
+  :root {
+    --bg: #0b0d12;
+    --card: #141822;
+    --line: #242b3a;
+    --text: #e8ecf5;
+    --dim: #8f9bb3;
+    --accent: #5ad1a5;
+    --accent-ink: #06231a;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body {
+    font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: max(20px, env(safe-area-inset-top)) 16px max(28px, env(safe-area-inset-bottom));
+    max-width: 640px;
+    margin: 0 auto;
+    -webkit-text-size-adjust: 100%;
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  p.hint { margin: 0 0 14px; color: var(--dim); font-size: 14px; }
+  .row {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 12px;
+    margin-bottom: 12px;
+  }
+  .label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--dim); margin-bottom: 8px; }
+  .row p { margin: 0 0 10px; font-size: 14px; color: var(--dim); }
+  .row p:last-child { margin-bottom: 0; }
+  .row p strong { color: var(--text); }
+  input.link, textarea.link {
+    display: block;
+    width: 100%;
+    font: inherit;
+    font-size: 15px;
+    color: var(--text);
+    background: #0e121a;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 11px 12px;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  textarea.link {
+    min-height: 260px;
+    font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
+    resize: vertical;
+  }
+  .two { display: flex; gap: 10px; }
+  .two > div { flex: 1 1 0; min-width: 0; }
+  .two input.link { text-align: center; }
+  button.copy {
+    display: block;
+    width: 100%;
+    margin-top: 10px;
+    font: inherit;
+    font-weight: 600;
+    font-size: 16px;
+    padding: 13px 14px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--accent);
+    color: var(--accent-ink);
+    cursor: pointer;
+  }
+  button.copy:active { transform: scale(0.99); }
+  button.copy.done { background: #2b6b53; color: #eafef6; }
+  #status { min-height: 22px; font-size: 14px; color: var(--dim); margin-top: 6px; }
+  footer { margin-top: 22px; font-size: 13px; color: var(--dim); }
+  footer a { color: var(--accent); }
+</style>
+</head>
+<body>
+<h1>Game Jolt — the form, field by field</h1>
+<p class="hint">Tap a Copy button and paste it into Game Jolt's Add a Game form. Where the clipboard is refused the field is selected for you instead — long-press it and choose Copy. Nothing here is uploaded: the build is the zip <a href="./release.html">release.html</a> makes.</p>
+
+<div class="row">
+  <div class="label">Title</div>
+  <input class="link" id="f-title" readonly value="Patch Bay" aria-label="The game's title on Game Jolt" spellcheck="false">
+  <button class="copy" type="button" data-for="f-title">Copy the title</button>
+  <p>Spaced, not <strong>Patch-bay</strong>: it is the name on the splash card and on the page's title.</p>
+</div>
+
+<div class="row">
+  <div class="label">URL Path</div>
+  <input class="link" id="f-path" readonly value="patch-bay" aria-label="The game's URL path on Game Jolt" spellcheck="false">
+  <button class="copy" type="button" data-for="f-path">Copy the path</button>
+  <p>Game Jolt adds its own id, so the page ends up <strong>gamejolt.com/games/patch-bay/…</strong></p>
+</div>
+
+<div class="row">
+  <div class="label">Website — optional</div>
+  <input class="link" id="f-site" readonly value="https://christopherstones57-tech.github.io/Patch-Bay/" aria-label="The game's website on Game Jolt" spellcheck="false">
+  <button class="copy" type="button" data-for="f-site">Copy the website</button>
+</div>
+
+<div class="row">
+  <div class="label">Stage and rating</div>
+  <div class="two">
+    <div>
+      <p>Development stage</p>
+      <input class="link" id="f-stage" readonly value="Complete" aria-label="The development stage" spellcheck="false">
+    </div>
+    <div>
+      <p>Maturity rating</p>
+      <input class="link" id="f-mature" readonly value="All Ages" aria-label="The maturity rating" spellcheck="false">
+    </div>
+  </div>
+  <p>Complete for the stage — it is a finished synth — and All Ages for the rating: nothing here is older than that.</p>
+</div>
+
+<div class="row">
+  <div class="label">Tags</div>
+  <input class="link" id="f-tags" readonly value="#music #synthesizer #modular #browser #free #open-source" aria-label="The game's tags" spellcheck="false">
+  <button class="copy" type="button" data-for="f-tags">Copy the tags</button>
+  <p>Game Jolt asks for at least one; three or four read best.</p>
+</div>
+
+<div class="row">
+  <div class="label">Description</div>
+  <textarea class="link" id="f-about" readonly aria-label="The game's description on Game Jolt" spellcheck="false">A 92-module modular synthesiser that runs entirely in the browser. Drag real patch cables between real modules, record five parts, sing over them, and keep the tune as a WAV. Free, no install, and built for a phone.
+
+## What it is
+
+Patch Bay is a modular synth you open like a web page: no account, no download, no plugin. It opens on a rack that already makes a sound — an oscillator, a filter, an envelope, a sequencer, a delay and an output, cabled together — and the keyboard is at your thumb.
+
+## What is in it
+
+92 modules: oscillators (VCO, Harmonic, Sync, Metal, Chip, Super Saw, FM Osc, Pulse, Wavetable, Vox, Sub, PD, Vector, Hoover, Drawbar), sound generators (Noise, Sampler, Drone, Bow), forty sound effects (Zap, Boom, Siren, Gong, Clap, Cowbell, Thunder, and the rest), filters and tone (VCF, Comb, Vowel, EQ, Wavefolder), effects (Delay, Reverb, Chorus, Phaser, Drive, Crusher, Ring Mod, Octaver), level and dynamics (VCA, ADSR, Compressor, Attenuverter), modulation (LFO, Slew, Random, Sample &amp; Hold), sequencing (Sequencer, Turing, Arp, Trance Gate, Clock) and utility (Mixer, CV Mixer, Multiple, Transpose, Scope, Output).
+
+Five channels, each one a part you can record and replay through the rack it was recorded with. Channel five records your voice: sing a melody, then load the take into a Sampler and it plays across the keyboard at the pitch you set.
+
+Thirty built-in presets and five demo tunes, each on its own rack. A search box in the module picker narrows 92 modules by name or by group. Auto-patch rewires the whole rack, and the patch view draws every module and every cable fitted to one screen.
+
+## Keeping a tune
+
+Mix the five channels down to WAV or FLAC, rendered offline and faster than real time, or capture OGG as it plays. A song file is one .json with every channel's notes, the rack each channel was recorded with and the voice take, and it imports back exactly as it was. The Sampler loads WAV, FLAC, Ogg Vorbis and Ogg Opus, and Rec sample drops ten seconds of the rack — or of your voice — into a Sampler, ready to play.
+
+## What it needs
+
+Any browser that plays Web Audio: Safari, Chrome, Edge or Firefox, on a phone, a tablet or a computer. Nothing else.
+
+Browsers will not let a page make a sound before it is touched, so the first tap starts the audio. In Game Jolt's own frame on iOS the microphone cannot be granted; Mic says so and copies the app's own address, which opens the build in Safari, where it is allowed.
+
+Nothing is kept between visits except the presets you save on purpose — a song file is how you keep a tune.
+
+## Licence
+
+MIT, open source. The source is readable and forkable at github.com/christopherstones57-tech/Patch-Bay.</textarea>
+  <button class="copy" type="button" data-for="f-about">Copy the description</button>
+  <p>Game Jolt keeps the headings, so <strong>What it is</strong> and the rest stay as they are.</p>
+</div>
+
+<div class="row">
+  <div class="label">The release and its build</div>
+  <input class="link" id="f-version" readonly value="1.0.0" aria-label="The release's version" spellcheck="false">
+  <button class="copy" type="button" data-for="f-version">Copy the version</button>
+  <p><strong>Packages → Add package → Add release</strong>, that version, then <strong>Add build</strong> → platform <strong>Browser</strong> → type <strong>HTML</strong> → the zip <a href="./release.html">release.html</a> saves, with <code>index.html</code> at its top level. <strong>Save build</strong>, <strong>Publish build</strong>, <strong>Publish release</strong> — a release starts hidden, so until it is published the page has nothing to play.</p>
+  <p>On <strong>Design</strong> the two pictures are made by the same page: the header at 2560×640 and the thumbnail at 1920×1080, exactly 16:9. A screenshot of the rack, taken with <strong>Run</strong>, also suits the thumbnail.</p>
+</div>
+
+<div id="status" role="status" aria-live="polite"></div>
+
+<footer>
+  <a href="./index.html">Open Patch Bay</a> · <a href="./release.html">The build zip</a> · <a href="./links.html">Links</a> · <a href="./ad.html">Promo page</a>
+</footer>
+
+<script>
+  var statusEl = document.getElementById('status');
+
+  function say(text) {
+    statusEl.textContent = text;
+    clearTimeout(say.timer);
+    say.timer = setTimeout(function () { statusEl.textContent = ''; }, 4000);
+  }
+
+  function selectAll(field) {
+    try {
+      field.focus();
+      field.setSelectionRange(0, field.value.length);
+    } catch (e) { /* a read-only field still allows a manual selection */ }
+  }
+
+  // A browser that will not hand the page the clipboard — an app's own web view,
+  // say — still runs execCommand, which copies what is selected.
+  function legacyCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '0';
+    ta.style.left = '0';
+    ta.style.width = '1px';
+    ta.style.height = '1px';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    return ok;
+  }
+
+  // The first line is all a status line has room for: a description of many
+  // paragraphs is copied whole, but named by the line it starts with.
+  function name(text) {
+    var line = String(text).split('\n')[0];
+    return line.length > 70 ? line.slice(0, 70) + '…' : line;
+  }
+
+  function copy(field, button) {
+    var text = field.value;
+    selectAll(field);
+
+    function finish(ok) {
+      if (ok) {
+        button.classList.add('done');
+        say('Copied: ' + name(text));
+        setTimeout(function () { button.classList.remove('done'); }, 1600);
+      } else {
+        say('Could not copy by itself — the field is selected, long-press it and choose Copy.');
+      }
+    }
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        finish(true);
+      }, function () {
+        finish(legacyCopy(text));
+      });
+    } else {
+      finish(legacyCopy(text));
+    }
+  }
+
+  var buttons = document.querySelectorAll('button.copy');
+  for (var i = 0; i < buttons.length; i++) {
+    (function (button) {
+      button.addEventListener('click', function (event) {
+        event.preventDefault();
+        copy(document.getElementById(button.getAttribute('data-for')), button);
+      });
+    })(buttons[i]);
+  }
+
+  var fields = document.querySelectorAll('input.link, textarea.link');
+  for (var j = 0; j < fields.length; j++) {
+    (function (field) {
+      field.addEventListener('focus', function () { selectAll(field); });
+      if (field.tagName === 'INPUT') field.addEventListener('click', function () { selectAll(field); });
+    })(fields[j]);
+  }
+</script>
+</body>
+</html>

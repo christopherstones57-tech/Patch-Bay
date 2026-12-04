@@ -420,6 +420,16 @@ it works on the live site and not from the Files app, and it uploads nothing
 itself — it hands back a zip to save. The pages beside it, this README and the
 repository stay out of that zip, which is the app rather than the project.
 
+`gamejolt.html` is the fourth of them: Game Jolt's **Add a Game** form, every
+field of it — the title, the path, the website, the stage and the rating, the
+tags, the description, and the release's version — each in a field of its own
+with a Copy button beside it, so the form is filled from here rather than from
+a document read beside it. A browser that refuses the page the clipboard is
+answered by selecting the field instead, as `links.html` does. Like the others
+it is its own page with its own styles and script, `noindex`, and nothing in
+the app links to it or needs it; it uploads nothing, and the values in it are
+the words of the Game Jolt section below.
+
 Opening `index.html` from the Files app (`file://`) does not work: ES modules and
 the AudioWorklet need a real https address. **Run** publishes to the preview link,
 which opens in FreeMilk's own browser, and **Go Live** to the public one, which is
@@ -483,7 +493,8 @@ made from the folder itself holds them one level down, where Game Jolt does not
 look — and leave `ad.html`, `links.html` and `release.html` out, since they are
 not the app.
 
-Then, on gamejolt.com: **Store → Add your Game**, the stage it is at, and the
+Then, on gamejolt.com: **Store → Add your Game** — every field of that form is
+in a field of its own on `gamejolt.html` — the stage it is at, and the
 description — the promo page's long blurb, with the modules above, reads well
 there — with at least one tag and a maturity rating, All Ages for this one. On
 **Design** the header is the banner across the top of the page: 900 to 5120 px
