@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d12">
+<title>Patch Bay release — the Game Jolt zip</title>
+<meta name="description" content="Builds the zip Game Jolt wants for Patch Bay: the app's own files, with index.html at the top level, ready to upload as a browser build.">
+<meta name="robots" content="noindex">
+<style>
+  :root {
+    --bg: #0b0d12;
+    --card: #141822;
+    --line: #242b3a;
+    --text: #e8ecf5;
+    --dim: #8f9bb3;
+    --accent: #5ad1a5;
+    --accent-ink: #06231a;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body {
+    font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: max(20px, env(safe-area-inset-top)) 16px max(28px, env(safe-area-inset-bottom));
+    max-width: 640px;
+    margin: 0 auto;
+    -webkit-text-size-adjust: 100%;
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  p.hint { margin: 0 0 20px; color: var(--dim); font-size: 14px; }
+  .row {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 12px 14px 14px;
+    margin-bottom: 12px;
+  }
+  .label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--dim); margin-bottom: 10px; }
+  .row p { margin: 0 0 10px; font-size: 15px; }
+  .row p:last-child { margin-bottom: 0; }
+  .files {
+    margin: 0 0 12px;
+    padding: 10px 12px;
+    list-style: none;
+    background: #0e121a;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: var(--dim);
+    max-height: 240px;
+    overflow: auto;
+  }
+  .files li.done { color: var(--accent); }
+  .files li span { color: var(--text); }
+  button.build, a.save, button.share {
+    display: block;
+    width: 100%;
+    font: inherit;
+    font-weight: 600;
+    font-size: 16px;
+    padding: 13px 14px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--accent);
+    color: var(--accent-ink);
+    cursor: pointer;
+    text-align: center;
+    text-decoration: none;
+  }
+  button.share {
+    margin-top: 10px;
+    background: #1d2a3c;
+    color: var(--text);
+    border: 1px solid var(--line);
+  }
+  button.build:active, a.save:active, button.share:active { transform: scale(0.99); }
+  button.build[aria-disabled="true"] { opacity: 0.5; }
+  a.save { margin-top: 12px; }
+  a.save[hidden], button.share[hidden] { display: none; }
+  canvas.art {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #080b10;
+  }
+  .size { margin: 0 0 10px; font-size: 13px; color: var(--dim); }
+  .size strong { color: var(--text); }
+  .note { min-height: 18px; font-size: 13px; color: var(--dim); margin-top: 6px; }
+  #status { min-height: 22px; font-size: 14px; color: var(--dim); margin-top: 10px; }
+  ol { margin: 0; padding-left: 20px; font-size: 15px; }
+  ol li { margin-bottom: 8px; }
+  ol li:last-child { margin-bottom: 0; }
+  code { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--accent); }
+  footer { margin-top: 22px; font-size: 13px; color: var(--dim); }
+  footer a { color: var(--accent); }
+</style>
+</head>
+<body>
+<h1>Patch Bay release</h1>
+<p class="hint">Game Jolt cannot point at a game on another host: a browser game has to be files uploaded to it, with <code>index.html</code> at their top level, where it looks for it — and the two pictures its page asks for are made from the app's own colours and name below. Nothing is uploaded from here: the zip and the PNGs are saved to your device, and you choose them on Game Jolt.</p>
+
+<div class="row">
+  <div class="label">The build</div>
+  <ul class="files" id="files"></ul>
+  <button class="build" type="button" id="build">Build the zip</button>
+  <a class="save" id="save" download="patch-bay-gamejolt.zip" hidden>Save the zip</a>
+  <button class="share" type="button" id="share" hidden>Share it — save to Files</button>
+  <div id="status" role="status" aria-live="polite"></div>
+</div>
+
+<div class="row">
+  <div class="label">On Game Jolt</div>
+  <ol>
+    <li><strong>Store → Add your Game</strong>: pick the development stage, then fill the description — the promo page's long blurb suits it — add at least one tag, and give it a maturity rating (All Ages for this one).</li>
+    <li><strong>Design</strong>: add the header and the thumbnail (their sizes are below).</li>
+    <li><strong>Packages → Add package → Add release</strong>, a version such as <code>1.0.0</code>, then <strong>Add build</strong>, platform <strong>HTML</strong>, and choose the zip this page saved.</li>
+    <li><strong>Publish the build.</strong> A release starts hidden, so until it is published the game has nothing to play.</li>
+  </ol>
+</div>
+
+<div class="row">
+  <div class="label">The pictures it asks for</div>
+  <p class="size"><strong>Header</strong> — 2560 × 640, a ratio of 4: it must be 900 to 5120 px wide, with its width divided by its height between 2.7 and 6.3. Game Jolt crops its sides on a phone and keeps the middle, so the name sits there.</p>
+  <canvas class="art" id="art-header" width="2560" height="640" aria-label="Header: Patch Bay across a rack panel with patch cables"></canvas>
+  <button class="build" type="button" id="header-save">Make the header PNG</button>
+  <a class="save" id="header-link" download="patch-bay-header.png" hidden>Save the header</a>
+  <button class="share" type="button" id="header-share" hidden>Share it — save to Files</button>
+  <div class="note" id="header-note"></div>
+
+  <p class="size" style="margin-top:16px"><strong>Thumbnail</strong> — 1920 × 1080, exactly 16:9, for the listings: at least 588 × 331 and at most 2000 × 2000. A screenshot of the rack suits it as well as this does.</p>
+  <canvas class="art" id="art-thumb" width="1920" height="1080" aria-label="Thumbnail: Patch Bay across a rack panel with patch cables"></canvas>
+  <button class="build" type="button" id="thumb-save">Make the thumbnail PNG</button>
+  <a class="save" id="thumb-link" download="patch-bay-thumbnail.png" hidden>Save the thumbnail</a>
+  <button class="share" type="button" id="thumb-share" hidden>Share it — save to Files</button>
+  <div class="note" id="thumb-note"></div>
+</div>
+
+<div class="row">
+  <div class="label">Inside Game Jolt's frame</div>
+  <p>Game Jolt plays a browser game in its own frame, so the two things itch does differently happen there too: a frame is given no microphone on iOS, and a download can be refused from inside one. The address <strong>Mic</strong> copies opens the same build in Safari, where both work.</p>
+</div>
+
+<footer>
+  <a href="./index.html">Open Patch Bay</a> · <a href="./links.html">Links</a> · <a href="./ad.html">Promo page</a>
+</footer>
+
+<script>
+// The app, and nothing else: the promo page, the links page, this page, the
+// README and the rest of the repository stay out of the zip, so Game Jolt is
+// handed the game rather than the project. This list is the one in the README.
+var APP = [
+  'index.html',
+  'css/app.css',
+  'js/app.js',
+  'js/autopatch.js',
+  'js/click.js',
+  'js/counter.js',
+  'js/decode-audio.js',
+  'js/demo.js',
+  'js/engine.js',
+  'js/export.js',
+  'js/keyboard.js',
+  'js/lyric-recorder-worklet.js',
+  'js/lyrics.js',
+  'js/main.js',
+  'js/modules.js',
+  'js/output-route.js',
+  'js/patchbay.js',
+  'js/persist.js',
+  'js/presets.js',
+  'js/sample-recorder.js',
+  'js/sample-recorder-worklet.js',
+  'js/song-file.js',
+  'js/splash.js',
+  'js/visualiser.js',
+  'js/voices.js',
+  'js/lib/flac-decoder.min.js',
+  'js/lib/ogg-opus-decoder.min.js',
+  'js/lib/ogg-vorbis-decoder.min.js',
+  'manifest.json',
+  'favicon.png',
+  'apple-touch-icon.png'
+];
+
+var statusEl = document.getElementById('status');
+var listEl = document.getElementById('files');
+var buildButton = document.getElementById('build');
+var saveLink = document.getElementById('save');
+var shareButton = document.getElementById('share');
+var zipBlob = null;
+var zipUrl = null;
+
+function say(text) { statusEl.textContent = text; }
+
+function megabytes(bytes) {
+  return (bytes / 1048576).toFixed(2) + ' MB';
+}
+
+// One line per file, ticked off as it is gathered.
+var lines = [];
+for (var i = 0; i < APP.length; i++) {
+  var li = document.createElement('li');
+  li.textContent = APP[i];
+  listEl.appendChild(li);
+  lines.push(li);
+}
+
+// The CRC-32 a zip entry carries, from the usual table.
+var CRC_TABLE = (function () {
+  var table = new Uint32Array(256);
+  for (var n = 0; n < 256; n++) {
+    var c = n;
+    for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+
+function crc32(bytes) {
+  var c = 0xFFFFFFFF;
+  for (var i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+
+function concat(chunks) {
+  var total = 0;
+  for (var i = 0; i < chunks.length; i++) total += chunks[i].length;
+  var out = new Uint8Array(total);
+  var at = 0;
+  for (var j = 0; j < chunks.length; j++) { out.set(chunks[j], at); at += chunks[j].length; }
+  return out;
+}
+
+// A zip's timestamp is the old DOS one: seconds cut in half, and the year
+// counted from 1980.
+function dosStamp(date) {
+  var time = (date.getHours() << 11) | (date.getMinutes() << 6) | (date.getSeconds() >> 1);
+  var day = ((date.getFullYear() - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate();
+  return { time: time & 0xFFFF, date: day & 0xFFFF };
+}
+
+// A zip of the files as they are: "stored" rather than deflated, so each is
+// one local header and its own bytes, and the central directory at the end
+// says where each header is.
+function makeZip(files) {
+  var stamp = dosStamp(new Date());
+  var encoder = new TextEncoder();
+  var parts = [];
+  var directory = [];
+  var offset = 0;
+
+  for (var i = 0; i < files.length; i++) {
+    var name = encoder.encode(files[i].path);
+    var data = files[i].bytes;
+    var crc = crc32(data);
+
+    var local = new Uint8Array(30 + name.length);
+    var lv = new DataView(local.buffer);
+    lv.setUint32(0, 0x04034B50, true);   // local file header
+    lv.setUint16(4, 20, true);           // needs version 2.0 to open
+    lv.setUint16(6, 0x0800, true);        // the name is UTF-8
+    lv.setUint16(8, 0, true);             // stored, not deflated
+    lv.setUint16(10, stamp.time, true);
+    lv.setUint16(12, stamp.date, true);
+    lv.setUint32(14, crc, true);
+    lv.setUint32(18, data.length, true);  // size in the zip
+    lv.setUint32(22, data.length, true);  // size on disk
+    lv.setUint16(26, name.length, true);
+    lv.setUint16(28, 0, true);            // no extra field
+    local.set(name, 30);
+    parts.push(local, data);
+
+    var entry = new Uint8Array(46 + name.length);
+    var ev = new DataView(entry.buffer);
+    ev.setUint32(0, 0x02014B50, true);   // central directory header
+    ev.setUint16(4, 20, true);            // made by version 2.0
+    ev.setUint16(6, 20, true);            // needs version 2.0
+    ev.setUint16(8, 0x0800, true);
+    ev.setUint16(10, 0, true);             // stored
+    ev.setUint16(12, stamp.time, true);
+    ev.setUint16(14, stamp.date, true);
+    ev.setUint32(16, crc, true);
+    ev.setUint32(20, data.length, true);
+    ev.setUint32(24, data.length, true);
+    ev.setUint16(28, name.length, true);
+    ev.setUint16(30, 0, true);             // no extra field
+    ev.setUint16(32, 0, true);             // no comment
+    ev.setUint16(34, 0, true);             // this disk
+    ev.setUint16(36, 0, true);             // internal attributes
+    ev.setUint32(38, 0, true);             // external attributes
+    ev.setUint32(42, offset, true);        // where its local header is
+    entry.set(name, 46);
+    directory.push(entry);
+
+    offset += local.length + data.length;
+  }
+
+  var index = concat(directory);
+  var end = new Uint8Array(22);
+  var endView = new DataView(end.buffer);
+  endView.setUint32(0, 0x06054B50, true);  // end of central directory
+  endView.setUint16(4, 0, true);            // this disk
+  endView.setUint16(6, 0, true);            // where the directory starts
+  endView.setUint16(8, files.length, true); // entries on this disk
+  endView.setUint16(10, files.length, true); // entries in all
+  endView.setUint32(12, index.length, true);
+  endView.setUint32(16, offset, true);      // where the directory starts
+  endView.setUint16(20, 0, true);           // no comment
+
+  var total = offset + index.length + end.length;
+  return {
+    blob: new Blob(parts.concat([index, end]), { type: 'application/zip' }),
+    bytes: total
+  };
+}
+
+async function gather() {
+  var files = [];
+  for (var i = 0; i < APP.length; i++) {
+    var path = APP[i];
+    say('Gathering ' + path + ' — ' + (i + 1) + ' of ' + APP.length);
+    var response = await fetch(path, { cache: 'no-store' });
+    if (!response.ok) throw new Error(path + ' — the server answered ' + response.status);
+    files.push({ path: path, bytes: new Uint8Array(await response.arrayBuffer()) });
+    lines[i].className = 'done';
+    lines[i].textContent = path + '  ';
+    var size = document.createElement('span');
+    size.textContent = megabytes(files[i].bytes.length);
+    lines[i].appendChild(size);
+  }
+  return files;
+}
+
+buildButton.addEventListener('click', function () {
+  buildButton.setAttribute('aria-disabled', 'true');
+  buildButton.textContent = 'Building…';
+  saveLink.hidden = true;
+  shareButton.hidden = true;
+  for (var i = 0; i < lines.length; i++) {
+    lines[i].className = '';
+    lines[i].textContent = APP[i];
+  }
+
+  gather().then(function (files) {
+    var zip = makeZip(files);
+    zipBlob = zip.blob;
+    if (zipUrl) URL.revokeObjectURL(zipUrl);
+    zipUrl = URL.createObjectURL(zipBlob);
+    saveLink.href = zipUrl;
+    saveLink.hidden = false;
+    buildButton.textContent = 'Build it again';
+    buildButton.removeAttribute('aria-disabled');
+
+    var file = null;
+    try { file = new File([zipBlob], 'patch-bay-gamejolt.zip', { type: 'application/zip' }); } catch (e) { file = null; }
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      shareButton.hidden = false;
+      shareButton.onclick = function () {
+        navigator.share({ files: [file], title: 'Patch Bay', text: 'Patch Bay — browser build for Game Jolt' }).then(function () {
+          say('Saved. Choose that zip on Game Jolt as the HTML build.');
+        }, function () { /* dismissed: the Save button stays */ });
+      };
+    }
+
+    say(APP.length + ' files, ' + megabytes(zip.bytes) + ' as a zip, with index.html at the top level. Saved as patch-bay-gamejolt.zip — choose it as the HTML build on Game Jolt.');
+  }).catch(function (error) {
+    buildButton.textContent = 'Build the zip';
+    buildButton.removeAttribute('aria-disabled');
+    say('Could not gather the files: ' + error.message + '. This page reads the app from its own address, so open it on the live site — not from the Files app.');
+  });
+});
+
+// The two pictures Game Jolt asks for — the header across the top of the game
+// page and the thumbnail in its listings — drawn here from the app's own colours
+// and name, so they are made for it rather than found: Game Jolt will not take
+// someone else's picture. Nothing is uploaded; each saves as a PNG.
+
+var INK = '#e8ecf5';
+var QUIET = '#8f9bb3';
+var RIM = '#2a3345';
+var HOLE = '#05070b';
+var CABLE = ['#5ad1a5', '#6fb6ff', '#e9b46a', '#c79bff', '#7fd8e8'];
+
+function rounded(ctx, x, y, width, height, radius) {
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.lineTo(x + width - radius, y);
+  ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+  ctx.lineTo(x + width, y + height - radius);
+  ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+  ctx.lineTo(x + radius, y + height);
+  ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+  ctx.lineTo(x, y + radius);
+  ctx.quadraticCurveTo(x, y, x + radius, y);
+  ctx.closePath();
+}
+
+// A canvas has no letter spacing everywhere, so each letter is drawn a little
+// apart from the last, the whole word centred on the middle it is given.
+function letters(ctx, text, centreX, centreY, size, tracking, weight, colour, glow) {
+  ctx.save();
+  ctx.font = weight + ' ' + size + 'px -apple-system, "Helvetica Neue", Arial, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = colour;
+  if (glow) {
+    ctx.shadowColor = glow;
+    ctx.shadowBlur = size * 0.75;
+  }
+  var widths = [];
+  var total = 0;
+  for (var i = 0; i < text.length; i++) {
+    var width = ctx.measureText(text.charAt(i)).width;
+    widths.push(width);
+    total += width;
+  }
+  total += tracking * (text.length - 1);
+  var at = centreX - total / 2;
+  for (var j = 0; j < text.length; j++) {
+    ctx.fillText(text.charAt(j), at, centreY);
+    at += widths[j] + tracking;
+  }
+  ctx.restore();
+}
+
+function socket(ctx, x, y, radius) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.fillStyle = '#101620';
+  ctx.fill();
+  ctx.lineWidth = Math.max(1, radius * 0.16);
+  ctx.strokeStyle = RIM;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(x, y, radius * 0.55, 0, Math.PI * 2);
+  ctx.fillStyle = HOLE;
+  ctx.fill();
+
+  // the light along the socket's top left, so it reads as a hole rather than
+  // a dot
+  ctx.beginPath();
+  ctx.arc(x, y, radius * 0.78, Math.PI * 1.15, Math.PI * 1.7);
+  ctx.strokeStyle = 'rgba(232,236,245,0.35)';
+  ctx.lineWidth = Math.max(1, radius * 0.10);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function cable(ctx, ax, ay, bx, by, lift, radius, colour) {
+  var cx = (ax + bx) / 2;
+  var cy = Math.min(ay, by) - lift;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(ax, ay);
+  ctx.quadraticCurveTo(cx, cy, bx, by);
+  ctx.shadowColor = colour;
+  ctx.shadowBlur = radius * 1.6;
+  ctx.strokeStyle = colour;
+  ctx.globalAlpha = 0.55;
+  ctx.lineWidth = radius * 0.85;
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  ctx.shadowBlur = 0;
+  ctx.lineWidth = radius * 0.40;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawArt(ctx, w, h, at) {
+  ctx.clearRect(0, 0, w, h);
+
+  var back = ctx.createLinearGradient(0, 0, 0, h);
+  back.addColorStop(0, '#0e1219');
+  back.addColorStop(1, '#070a0e');
+  ctx.fillStyle = back;
+  ctx.fillRect(0, 0, w, h);
+
+  // the mint light behind the name, and the rays of the splash card over it
+  var glow = ctx.createRadialGradient(w / 2, h * at.title, 0, w / 2, h * at.title, w * 0.42);
+  glow.addColorStop(0, 'rgba(90,209,165,0.20)');
+  glow.addColorStop(0.5, 'rgba(90,209,165,0.05)');
+  glow.addColorStop(1, 'rgba(90,209,165,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.save();
+  ctx.translate(w / 2, h * at.title);
+  ctx.fillStyle = 'rgba(232,236,245,0.020)';
+  for (var i = 0; i < 24; i++) {
+    ctx.rotate(Math.PI / 12);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(-w * 0.018, -w);
+    ctx.lineTo(w * 0.018, -w);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+
+  letters(ctx, 'PATCH BAY', w / 2, h * at.title, h * at.titleSize, h * at.titleSize * 0.28, '700', INK, 'rgba(90,209,165,0.55)');
+  letters(ctx, '92 MODULES · IN YOUR BROWSER', w / 2, h * at.sub, h * at.subSize, h * at.subSize * 0.30, '600', QUIET);
+
+  // the rack panel across the bottom, with its sockets and the cables between
+  // them: the cables first, so their ends sit under the sockets
+  var margin = w * 0.055;
+  var top = h * at.plateTop;
+  var bottom = h * at.plateBottom;
+  var plate = bottom - top;
+
+  rounded(ctx, margin, top, w - margin * 2, plate, plate * 0.22);
+  ctx.fillStyle = 'rgba(17,22,30,0.94)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(36,43,58,0.95)';
+  ctx.lineWidth = Math.max(1, plate * 0.02);
+  ctx.stroke();
+
+  var count = 12;
+  var step = (w - margin * 2) / count;
+  var radius = Math.min(step * 0.34, plate * 0.34);
+  var centreY = (top + bottom) / 2;
+  var sockets = [];
+  for (var n = 0; n < count; n++) sockets.push({ x: margin + step / 2 + n * step, y: centreY });
+
+  var pairs = [[0, 5, 0.46], [11, 6, 0.40], [1, 8, 0.34], [10, 4, 0.28], [2, 7, 0.22], [9, 3, 0.16]];
+  for (var p = 0; p < pairs.length; p++) {
+    cable(ctx, sockets[pairs[p][0]].x, centreY, sockets[pairs[p][1]].x, centreY, h * pairs[p][2], radius, CABLE[p % CABLE.length]);
+  }
+
+  for (var s = 0; s < sockets.length; s++) socket(ctx, sockets[s].x, sockets[s].y, radius);
+}
+
+// The PNG for each picture, made on the press and offered as a save and, where
+// the browser shares a file, as something to save to Files and upload to Game
+// Jolt.
+function wireArt(canvas, name, prefix) {
+  var button = document.getElementById(prefix + '-save');
+  var link = document.getElementById(prefix + '-link');
+  var share = document.getElementById(prefix + '-share');
+  var note = document.getElementById(prefix + '-note');
+
+  button.addEventListener('click', function () {
+    button.setAttribute('aria-disabled', 'true');
+    button.textContent = 'Making the PNG…';
+    canvas.toBlob(function (blob) {
+      button.removeAttribute('aria-disabled');
+      button.textContent = 'Make the PNG again';
+      if (!blob) {
+        note.textContent = 'The browser would not make the PNG — try another browser.';
+        return;
+      }
+      if (link.href.indexOf('blob:') === 0) URL.revokeObjectURL(link.href);
+      link.href = URL.createObjectURL(blob);
+      link.hidden = false;
+      link.textContent = 'Save ' + name + ' — ' + megabytes(blob.size);
+
+      var file = null;
+      try { file = new File([blob], name, { type: 'image/png' }); } catch (e) { file = null; }
+      if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+        share.hidden = false;
+        share.onclick = function () {
+          navigator.share({ files: [file], title: 'Patch Bay', text: name }).then(function () {
+            note.textContent = 'Saved — choose ' + name + ' on Game Jolt.';
+          }, function () { /* dismissed: the Save link is still there */ });
+        };
+      } else {
+        share.hidden = true;
+      }
+      note.textContent = name + ' is ' + megabytes(blob.size) + ', which is the size Game Jolt asks for.';
+    }, 'image/png');
+  });
+}
+
+var headerCanvas = document.getElementById('art-header');
+var thumbCanvas = document.getElementById('art-thumb');
+drawArt(headerCanvas.getContext('2d'), headerCanvas.width, headerCanvas.height,
+  { title: 0.315, sub: 0.480, titleSize: 0.185, subSize: 0.052, plateTop: 0.66, plateBottom: 0.94 });
+drawArt(thumbCanvas.getContext('2d'), thumbCanvas.width, thumbCanvas.height,
+  { title: 0.400, sub: 0.545, titleSize: 0.150, subSize: 0.042, plateTop: 0.70, plateBottom: 0.95 });
+wireArt(headerCanvas, 'patch-bay-header.png', 'header');
+wireArt(thumbCanvas, 'patch-bay-thumbnail.png', 'thumb');
+</script>
+</body>
+</html>

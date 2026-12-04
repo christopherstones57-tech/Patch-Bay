@@ -412,6 +412,14 @@ long-press can take it. It is its own page with its own styles and script, opens
 on its own at `links.html`, and nothing in the app links to it or needs it; the
 promo page's "Just the link" block offers the address too.
 
+`release.html` is the third of them: it gathers the app's own files into the one
+zip Game Jolt takes (see **Game Jolt** below). Like the other two it is its own
+page with its own styles and script, `noindex`, and nothing in the app links to
+it or needs it. It fetches the files listed above from the app's own address, so
+it works on the live site and not from the Files app, and it uploads nothing
+itself — it hands back a zip to save. The pages beside it, this README and the
+repository stay out of that zip, which is the app rather than the project.
+
 Opening `index.html` from the Files app (`file://`) does not work: ES modules and
 the AudioWorklet need a real https address. **Run** publishes to the preview link,
 which opens in FreeMilk's own browser, and **Go Live** to the public one, which is
@@ -461,6 +469,39 @@ address, which opens in Safari, where the microphone is allowed — that path
 already exists for any host, so it needs nothing added. The rules that keep the
 transport and the sheets clear of the FreeMilk badge (`body:has(> freemilk-badge)`
 in `css/app.css`) simply never match on a page without one.
+
+**Game Jolt** takes the files rather than an address: it will not point a build
+at another host, and a browser game there is one uploaded zip. `release.html`,
+beside the app, makes that zip — open it from the app's own address
+(`…/Patch-Bay/release.html`) and press **Build the zip**: it reads the files
+listed above in the browser and offers `patch-bay-gamejolt.zip` to save through
+the share sheet, with `index.html` at its top level, where Game Jolt looks for
+it. Nothing is uploaded by that page, and the app never needs it. Without it the
+same zip is those files in Files: select `index.html`, `css/`, `js/`,
+`manifest.json`, `favicon.png` and `apple-touch-icon.png` and Compress — a zip
+made from the folder itself holds them one level down, where Game Jolt does not
+look — and leave `ad.html`, `links.html` and `release.html` out, since they are
+not the app.
+
+Then, on gamejolt.com: **Store → Add your Game**, the stage it is at, and the
+description — the promo page's long blurb, with the modules above, reads well
+there — with at least one tag and a maturity rating, All Ages for this one. On
+**Design** the header is the banner across the top of the page: 900 to 5120 px
+wide, and its width divided by its height between 2.7 and 6.3 with 4
+recommended, so 2560×640. The thumbnail beside it is exactly 16:9 — 588×331 at
+the smallest, 2000×2000 at the largest — and a screenshot of the rack, taken
+with **Run**, is a better thumbnail than anything drawn by hand. Then
+**Packages → Add package → Add release**, a version such as `1.0.0`, **Add
+build**, platform **HTML**, that zip, and **Publish the build**: a release
+starts hidden, so until it is published the game page has nothing to play.
+
+Game Jolt plays the game inside its own frame, so the two things itch does
+differently happen there too: iOS gives a frame no microphone, and **Mic**
+answers by copying the app's own address, which opens the build in Safari, where
+the microphone is allowed — and an export can be refused from inside a frame,
+which is where that same address goes through. The FreeMilk badge rules never
+match there either. The splash card names the maker's `@itch.io` — their handle
+rather than the host — so nothing there changes unless the Game Jolt one differs.
 
 ## Licence
 
