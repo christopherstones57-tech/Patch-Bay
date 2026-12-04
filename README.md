@@ -503,8 +503,10 @@ recommended, so 2560×640. The thumbnail beside it is exactly 16:9 — 588×331 
 the smallest, 2000×2000 at the largest — and a screenshot of the rack, taken
 with **Run**, is a better thumbnail than anything drawn by hand. Then
 **Packages → Add package → Add release**, a version such as `1.0.0`, **Add
-build**, platform **HTML**, that zip, and **Publish the build**: a release
-starts hidden, so until it is published the game page has nothing to play.
+build**, a **Browser** build whose engine or tool is **HTML** — it is plain HTML,
+CSS and JavaScript over the Web Audio API, so no engine and no build step is
+chosen — that zip, and **Publish the build**: a release starts hidden, so until
+it is published the game page has nothing to play.
 
 Game Jolt plays the game inside its own frame, so the two things itch does
 differently happen there too: iOS gives a frame no microphone, and **Mic**
