@@ -506,7 +506,10 @@ with **Run**, is a better thumbnail than anything drawn by hand. Then
 build**, a **Browser** build whose engine or tool is **HTML** — it is plain HTML,
 CSS and JavaScript over the Web Audio API, so no engine and no build step is
 chosen — that zip, and **Publish the build**: a release starts hidden, so until
-it is published the game page has nothing to play.
+it is published the game page has nothing to play. The page has a state of its
+own beside the release's: **Unlisted**, until **Publish Game** on the dashboard's
+**Manage** tab is pressed, when the search and the developer's profile begin to
+show it.
 
 Game Jolt plays the game inside its own frame, so the two things itch does
 differently happen there too: iOS gives a frame no microphone, and **Mic**
