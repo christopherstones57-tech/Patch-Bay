@@ -70,6 +70,16 @@ jobs:
             throw "The exe is $mb MB; keep the download under 100 MB so it stays quick to fetch."
           }
 
+      - name: Smoke-test the built app
+        shell: pwsh
+        run: |
+          $app = Get-Item -LiteralPath 'dist/win-unpacked/Patch Bay.exe'
+          if ($app.Length -lt 1000000) { throw 'The unpacked app is unexpectedly small.' }
+          $p = Start-Process -FilePath $app.FullName -ArgumentList '--smoke-test' -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'The built app did not finish its smoke test.' }
+          if ($p.ExitCode -ne 0) { throw "The built app failed its smoke test (exit $($p.ExitCode))." }
+          Write-Host 'The built app passed its smoke test.'
+
       - name: Make a zip of the exe
         shell: pwsh
         run: |
