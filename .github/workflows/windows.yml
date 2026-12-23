@@ -75,7 +75,7 @@ jobs:
         run: |
           $zipPath = 'dist/Patch-Bay-Windows.zip'
           if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
-          Compress-Archive -LiteralPath 'dist/Patch-Bay-Windows.exe' -DestinationPath $zipPath -CompressionLevel Fastest
+          Compress-Archive -LiteralPath 'dist/Patch-Bay-Windows.exe' -DestinationPath $zipPath -CompressionLevel NoCompression
           $zip = Get-Item -LiteralPath $zipPath
           Write-Host ('Patch-Bay-Windows.zip: {0} MB' -f [math]::Round($zip.Length / 1MB, 1))
           if ($zip.Length -gt 100MB) { throw 'The zip is unexpectedly large.' }
