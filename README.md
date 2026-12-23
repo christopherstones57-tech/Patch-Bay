@@ -386,28 +386,32 @@ The Windows download is made from these files beside the app:
   settings; the web page itself does not need it
 - `.github/workflows/windows.yml` — builds the exe when the app or wrapper
   changes on `main` (and on demand), tags it with the version in `package.json`,
-  attaches it to the GitHub release, and puts it at
-  `downloads/Patch-Bay-Windows.exe`
-- `downloads/Patch-Bay-Windows.exe` — the built portable exe, written there by
-  GitHub Actions rather than by hand
+  and attaches it to the GitHub release, where the download links on the pages
+  and below point
 
 ## Windows app
 
-**Download:** [Patch-Bay-Windows.exe](downloads/Patch-Bay-Windows.exe) — the same
-file is on [Game Jolt](https://gamejolt.com/games/patch-bay/1125832) under the
-release's **Windows 64-bit** download, and on the [GitHub release](https://github.com/christopherstones57-tech/Patch-Bay/releases).
+**Download:** [Patch-Bay-Windows.zip](https://github.com/christopherstones57-tech/Patch-Bay/releases/latest/download/Patch-Bay-Windows.zip)
+— unzip it and run `Patch-Bay-Windows.exe` inside — or take
+[Patch-Bay-Windows.exe](https://github.com/christopherstones57-tech/Patch-Bay/releases/latest/download/Patch-Bay-Windows.exe)
+on its own. The same zip is on [Game Jolt](https://gamejolt.com/games/patch-bay/1125832)
+under the release's **Windows 64-bit** download, and on the
+[GitHub release](https://github.com/christopherstones57-tech/Patch-Bay/releases).
 
 It is one portable 64-bit exe for Windows 10 and 11, and it is the same synth and
 the same files as the web page — every module, preset, demo tune, export and
 lyric take — in a window of its own, with no browser needed. There is nothing to
-install: download it and run it. Windows may show its SmartScreen warning because
-the exe is unsigned; **More info → Run anyway** starts it. It is not code-signed
-with a publisher certificate.
+install: unzip it and run `Patch-Bay-Windows.exe`, or download the exe on its
+own and run it. Windows may show its SmartScreen warning because the exe is
+unsigned; **More info → Run anyway** starts it. It is not code-signed with a
+publisher certificate.
 
 The exe is built from this repository by GitHub Actions whenever the app or its
 Windows wrapper changes on `main`; the workflow tags the release with the
-version in `package.json` and commits the built exe there. It is not written by
-hand. It unpacks itself into a temporary folder when opened.
+version in `package.json` and attaches the built exe to that release, with a zip
+of it and `Patch-Bay-Windows.zip.sha256` and `Patch-Bay-Windows.exe.sha256`
+beside it. It is not written by hand, and it is not kept in the repository. It
+unpacks itself into a temporary folder when opened.
 Presets and anything else the app keeps on the device live in
 `%APPDATA%\Patch Bay`, so they survive across runs; song files and exports go
 where the save dialog is pointed. The app serves its own files from the bundle
@@ -471,9 +475,9 @@ page with its own styles and script, `noindex`, and nothing in the app links to
 it or needs it. It fetches the files listed above from the app's own address, so
 it works on the live site and not from the Files app, and it uploads nothing
 itself — it hands back a zip to save. The Windows exe is not in that zip: it is
-built by `.github/workflows/windows.yml` and sits beside the page at
-`downloads/Patch-Bay-Windows.exe`. The pages beside it, this README and the
-repository stay out of that zip, which is the app rather than the project.
+built by `.github/workflows/windows.yml` and attached to the GitHub release.
+The pages beside it, this README and the repository stay out of that zip, which
+is the app rather than the project.
 
 `gamejolt.html` is the fourth of them: Game Jolt's **Add a Game** form, every
 field of it — the title, the path, the website, the stage and the rating, the
@@ -550,9 +554,10 @@ look — and leave `ad.html`, `links.html` and `release.html` out, since they ar
 not the app.
 
 The Windows download is a second **Downloadable**, **Windows 64-bit** build in
-that same release, with `downloads/Patch-Bay-Windows.exe` — not another package,
-and not a new version. The release then offers the browser build and the Windows
-exe side by side under **Downloads**; the steps are below.
+that same release, with the release asset `Patch-Bay-Windows.zip` (the exe
+inside) — not another package, and not a new version. The release then offers
+the browser build and the Windows download side by side under **Downloads**;
+the steps are below.
 
 Then, on gamejolt.com: **Store → Add your Game** — every field of that form is
 in a field of its own on `gamejolt.html` — the stage it is at, and the
@@ -568,8 +573,8 @@ browser build, **Add build**: a **Browser** build whose engine or tool is
 **HTML** — it is plain HTML, CSS and JavaScript over the Web Audio API, so no
 engine and no build step is chosen — and the zip `release.html` saved. For the
 Windows download, **Add build** again: a **Downloadable** build, tick **Windows
-64-bit**, and upload `downloads/Patch-Bay-Windows.exe` (or the GitHub release's
-same-named asset). **Publish the build** on both: a release starts hidden, so
+64-bit**, and upload the GitHub release's `Patch-Bay-Windows.zip` (with the exe
+inside). **Publish the build** on both: a release starts hidden, so
 until it is published the game page has nothing to play. The page has a state
 of its own beside the release's: **Unlisted**, until **Publish Game** on the
 dashboard's **Manage** tab is pressed, when the search and the developer's

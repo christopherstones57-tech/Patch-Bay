@@ -9,10 +9,12 @@ and no backend of any kind, and no hand-written executable in the repository.
 It runs inside the browser tab, in the browser's sandbox, with the permissions
 the browser gives any web page.
 
-There is one optional desktop download, `downloads/Patch-Bay-Windows.exe`. It is
-built from the same files by GitHub Actions (`.github/workflows/windows.yml`)
-when the app or its wrapper changes on `main`, and committed there by the
-workflow; it is not written by hand and is not needed by the website. The source of the wrapper is `desktop/main.cjs`,
+There is one optional desktop download, `Patch-Bay-Windows.exe`, also packed as
+`Patch-Bay-Windows.zip`, on the GitHub release. It is built from the same files
+by GitHub Actions (`.github/workflows/windows.yml`) when the app or its wrapper
+changes on `main`, and attached to that release by the workflow, with the
+SHA-256 of each file beside it; it is not written by hand and is not needed by
+the website. The source of the wrapper is `desktop/main.cjs`,
 with Electron and electron-builder pinned in `package.json`. The exe bundles
 Electron and Chromium, so it is a full application around the same static page
 rather than a second implementation of the synth. It serves the page's own files
@@ -113,8 +115,9 @@ in Safari.
    and GitHub Pages builds this branch as static files (`.nojekyll`).
    `desktop/main.cjs` is the whole desktop wrapper: it serves the same files
    from the app bundle over `patchbay://app/` and grants media only to that
-   origin. `downloads/Patch-Bay-Windows.exe` is the exe that workflow built and
-   committed, and the GitHub release carries the same file.
+   origin. `Patch-Bay-Windows.exe`, also packed as `Patch-Bay-Windows.zip`, on
+   the GitHub release is the exe that workflow built and attached, with the
+   SHA-256 of each beside them.
 
 If a scanner still reports something, the report will name a file and a rule —
 that is what to look at, and this page says what each file is for.

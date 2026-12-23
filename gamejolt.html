@@ -83,7 +83,7 @@
 </head>
 <body>
 <h1>Game Jolt — the form, field by field</h1>
-<p class="hint">Tap a Copy button and paste it into Game Jolt's Add a Game form. Where the clipboard is refused the field is selected for you instead — long-press it and choose Copy. Nothing here is uploaded: the build is the zip <a href="./release.html">release.html</a> makes, and the Windows exe is <a href="./downloads/Patch-Bay-Windows.exe">Patch-Bay-Windows.exe</a>.</p>
+<p class="hint">Tap a Copy button and paste it into Game Jolt's Add a Game form. Where the clipboard is refused the field is selected for you instead — long-press it and choose Copy. Nothing here is uploaded: the build is the zip <a href="./release.html">release.html</a> makes, and the Windows download (the zip, with the exe inside) is on the GitHub release: <a href="https://github.com/christopherstones57-tech/Patch-Bay/releases/latest/download/Patch-Bay-Windows.zip">Patch-Bay-Windows.zip</a>.</p>
 
 <div class="row">
   <div class="label">Title</div>
@@ -129,7 +129,7 @@
 
 <div class="row">
   <div class="label">Description</div>
-  <textarea class="link" id="f-about" readonly aria-label="The game's description on Game Jolt" spellcheck="false">A 92-module modular synthesiser that runs entirely in the browser. Drag real patch cables between real modules, record five parts, sing over them, and keep the tune as a WAV. Free, no install, and built for a phone. A Windows 10/11 64-bit exe is on the page too, under Downloads.
+  <textarea class="link" id="f-about" readonly aria-label="The game's description on Game Jolt" spellcheck="false">A 92-module modular synthesiser that runs entirely in the browser. Drag real patch cables between real modules, record five parts, sing over them, and keep the tune as a WAV. Free, no install, and built for a phone. A Windows 10/11 64-bit zip, with the portable exe inside, is on the page too, under Downloads.
 
 ## What it is
 
@@ -149,7 +149,7 @@ Mix the five channels down to WAV or FLAC, rendered offline and faster than real
 
 ## What it needs
 
-Any browser that plays Web Audio: Safari, Chrome, Edge or Firefox, on a phone, a tablet or a computer. Nothing else. A Windows 10 or 11, 64-bit download is on the page too: a portable exe with nothing to install.
+Any browser that plays Web Audio: Safari, Chrome, Edge or Firefox, on a phone, a tablet or a computer. Nothing else. A Windows 10 or 11, 64-bit download is on the page too: a zip with a portable exe inside and nothing to install.
 
 Browsers will not let a page make a sound before it is touched, so the first tap starts the audio. In Game Jolt's own frame on iOS the microphone cannot be granted; Mic says so and copies the app's own address, which opens the build in Safari, where it is allowed. The Windows exe allows the microphone to its own window, and Windows' microphone privacy setting still applies.
 
@@ -189,9 +189,9 @@ MIT, open source. The source is readable and forkable at github.com/christophers
       <input class="link" id="f-win-os" readonly value="Windows 64-bit" aria-label="The Windows build's platform" spellcheck="false">
     </div>
   </div>
-  <input class="link" id="f-win-file" readonly value="Patch-Bay-Windows.exe" aria-label="The Windows build's file" spellcheck="false">
-  <button class="copy" type="button" data-for="f-win-file">Copy the exe's name</button>
-  <p>It goes in the <strong>same release</strong> as the browser build, not a new package: press <strong>Add build</strong> again, choose <strong>Downloadable</strong>, tick <strong>Windows 64-bit</strong>, and upload <a href="./downloads/Patch-Bay-Windows.exe"><code>Patch-Bay-Windows.exe</code></a> (or the same-named asset on the GitHub release). It is one portable exe, Windows 10 and 11, with nothing to install. Windows may show its SmartScreen warning because it is unsigned: <strong>More info → Run anyway</strong>. <strong>Publish the build</strong> beside the browser build so both appear under <strong>Downloads</strong>.</p>
+  <input class="link" id="f-win-file" readonly value="Patch-Bay-Windows.zip" aria-label="The Windows build's file" spellcheck="false">
+  <button class="copy" type="button" data-for="f-win-file">Copy the zip's name</button>
+  <p>It goes in the <strong>same release</strong> as the browser build, not a new package: press <strong>Add build</strong> again, choose <strong>Downloadable</strong>, tick <strong>Windows 64-bit</strong>, and upload that zip — the same file as the <a href="https://github.com/christopherstones57-tech/Patch-Bay/releases/latest/download/Patch-Bay-Windows.zip">GitHub release asset</a>, with one portable exe inside. The exe is Windows 10 and 11, with nothing to install. Windows may show its SmartScreen warning because it is unsigned: <strong>More info → Run anyway</strong>. <strong>Publish the build</strong> beside the browser build so both appear under <strong>Downloads</strong>.</p>
 </div>
 
 <div class="row">

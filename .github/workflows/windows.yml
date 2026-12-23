@@ -3,7 +3,8 @@ name: Windows exe
 # Built on main when the app or its Windows wrapper changes, and on demand. The
 # web page still has no build step; this workflow wraps the same files in
 # Electron for the Windows download, tags the release with package.json's
-# version, attaches the exe and puts it where the website can serve it.
+# version, and attaches the zip, the exe and their checksums to that release,
+# which the pages link to.
 on:
   workflow_dispatch:
   push:
@@ -66,14 +67,38 @@ jobs:
           $mb = [math]::Round($exe.Length / 1MB, 1)
           Write-Host "Patch-Bay-Windows.exe: $mb MB"
           if ($exe.Length -gt 100MB) {
-            throw "The exe is $mb MB; keep it under GitHub's 100 MB file limit so raw.githubusercontent.com and Pages can serve it."
+            throw "The exe is $mb MB; keep the download under 100 MB so it stays quick to fetch."
+          }
+
+      - name: Make a zip of the exe
+        shell: pwsh
+        run: |
+          $zipPath = 'dist/Patch-Bay-Windows.zip'
+          if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
+          Compress-Archive -LiteralPath 'dist/Patch-Bay-Windows.exe' -DestinationPath $zipPath -CompressionLevel Fastest
+          $zip = Get-Item -LiteralPath $zipPath
+          Write-Host ('Patch-Bay-Windows.zip: {0} MB' -f [math]::Round($zip.Length / 1MB, 1))
+          if ($zip.Length -gt 100MB) { throw 'The zip is unexpectedly large.' }
+
+      - name: Make checksums beside them
+        shell: pwsh
+        run: |
+          foreach ($name in @('Patch-Bay-Windows.exe', 'Patch-Bay-Windows.zip')) {
+            $path = Join-Path (Get-Location).Path ('dist/' + $name)
+            $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+            [System.IO.File]::WriteAllText($path + '.sha256', $hash + '  ' + $name + "`n")
+            Write-Host ($hash + '  ' + $name)
           }
 
       - name: Upload the exe as an artifact
         uses: actions/upload-artifact@v4
         with:
           name: Patch-Bay-Windows
-          path: dist/Patch-Bay-Windows.exe
+          path: |
+            dist/Patch-Bay-Windows.zip
+            dist/Patch-Bay-Windows.exe
+            dist/Patch-Bay-Windows.zip.sha256
+            dist/Patch-Bay-Windows.exe.sha256
           if-no-files-found: error
 
       - name: Read the version to tag
@@ -91,34 +116,20 @@ jobs:
         with:
           tag_name: ${{ steps.version.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          files: dist/Patch-Bay-Windows.exe
+          files: |
+            dist/Patch-Bay-Windows.zip
+            dist/Patch-Bay-Windows.exe
+            dist/Patch-Bay-Windows.zip.sha256
+            dist/Patch-Bay-Windows.exe.sha256
           name: Patch Bay ${{ steps.version.outputs.tag }}
           body: |
             Patch Bay for Windows 10 and 11, 64-bit.
 
-            Download `Patch-Bay-Windows.exe` and run it. It is a single portable exe with nothing to install. Windows may show a SmartScreen warning because it is unsigned: choose **More info → Run anyway**.
+            Download `Patch-Bay-Windows.zip` and unzip it — run the `Patch-Bay-Windows.exe` inside. `Patch-Bay-Windows.exe` on its own is the same single portable exe with nothing to install. Windows may show a SmartScreen warning because it is unsigned: choose **More info → Run anyway**.
+
+            `Patch-Bay-Windows.zip.sha256` and `Patch-Bay-Windows.exe.sha256` are the SHA-256 checksums of the two files, for checking the download.
 
             The browser version is at https://christopherstones57-tech.github.io/Patch-Bay/ and on Game Jolt.
           draft: false
           prerelease: false
 
-      - name: Put the exe on the download page
-        if: github.ref == 'refs/heads/main'
-        shell: pwsh
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch origin main
-          git checkout -B main origin/main
-          New-Item -ItemType Directory -Force -Path downloads | Out-Null
-          Copy-Item -LiteralPath dist/Patch-Bay-Windows.exe -Destination downloads/Patch-Bay-Windows.exe -Force
-          git add downloads/Patch-Bay-Windows.exe
-          git diff --cached --quiet
-          if ($LASTEXITCODE -ne 0) {
-            git commit -m "Put the Windows exe on the download page"
-            if ($LASTEXITCODE -ne 0) { throw 'Could not commit the exe.' }
-            git push origin main
-            if ($LASTEXITCODE -ne 0) { throw 'Could not push the exe.' }
-          } else {
-            Write-Host 'The download page already has this exe.'
-          }
