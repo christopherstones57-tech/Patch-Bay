@@ -3,8 +3,9 @@ name: Windows exe
 # Built on main when the app or its Windows wrapper changes, and on demand. The
 # web page still has no build step; this workflow wraps the same files in
 # Electron for the Windows download, tags the release with package.json's
-# version, and attaches the zip, the exe and their checksums to that release,
-# which the pages link to.
+# version, attaches the zip, the exe and their checksums to that release, which
+# the pages link to, and puts a copy of the zip on the download page so the
+# Game Jolt dashboard can fetch it by address.
 on:
   workflow_dispatch:
   push:
@@ -142,4 +143,25 @@ jobs:
             The browser version is at https://christopherstones57-tech.github.io/Patch-Bay/ and on Game Jolt.
           draft: false
           prerelease: false
+
+      - name: Put a copy of the zip on the download page
+        if: github.ref == 'refs/heads/main'
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          git checkout -B main origin/main
+          New-Item -ItemType Directory -Force -Path downloads | Out-Null
+          Copy-Item -LiteralPath dist/Patch-Bay-Windows.zip -Destination downloads/Patch-Bay-Windows.zip -Force
+          git add downloads/Patch-Bay-Windows.zip
+          git diff --cached --quiet
+          if ($LASTEXITCODE -ne 0) {
+            git commit -m "Put the Windows zip on the download page"
+            if ($LASTEXITCODE -ne 0) { throw 'Could not commit the zip.' }
+            git push origin main
+            if ($LASTEXITCODE -ne 0) { throw 'Could not push the zip.' }
+          } else {
+            Write-Host 'The download page already has this zip.'
+          }
 
