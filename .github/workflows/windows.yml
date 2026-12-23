@@ -1,0 +1,124 @@
+name: Windows exe
+
+# Built on main when the app or its Windows wrapper changes, and on demand. The
+# web page still has no build step; this workflow wraps the same files in
+# Electron for the Windows download, tags the release with package.json's
+# version, attaches the exe and puts it where the website can serve it.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/windows.yml'
+      - 'package.json'
+      - 'desktop/**'
+      - 'scripts/**'
+      - 'index.html'
+      - 'ad.html'
+      - 'links.html'
+      - 'css/**'
+      - 'js/**'
+      - 'manifest.json'
+      - 'favicon.png'
+      - 'apple-touch-icon.png'
+      - 'LICENSE'
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install the Windows build tools
+        shell: pwsh
+        run: npm install --no-audit --no-fund
+
+      - name: Make the icon and smoke-test the window
+        shell: pwsh
+        run: |
+          npm run icon
+          if ($LASTEXITCODE -ne 0) { throw 'Could not make build/icon.ico.' }
+          npm start -- --smoke-test
+          if ($LASTEXITCODE -ne 0) { throw 'The Electron smoke test failed.' }
+
+      - name: Build the Windows exe
+        shell: pwsh
+        run: |
+          npm run dist:win
+          if ($LASTEXITCODE -ne 0) { throw 'electron-builder failed.' }
+
+      - name: Check the exe
+        shell: pwsh
+        run: |
+          $exe = Get-Item -LiteralPath 'dist/Patch-Bay-Windows.exe'
+          if ($exe.Length -lt 1000000) { throw 'The exe is unexpectedly small.' }
+          $head = [System.IO.File]::ReadAllBytes($exe.FullName)[0..1]
+          if ($head[0] -ne 0x4d -or $head[1] -ne 0x5a) { throw 'The build is not a Windows exe.' }
+          $mb = [math]::Round($exe.Length / 1MB, 1)
+          Write-Host "Patch-Bay-Windows.exe: $mb MB"
+          if ($exe.Length -gt 100MB) {
+            throw "The exe is $mb MB; keep it under GitHub's 100 MB file limit so raw.githubusercontent.com and Pages can serve it."
+          }
+
+      - name: Upload the exe as an artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Patch-Bay-Windows
+          path: dist/Patch-Bay-Windows.exe
+          if-no-files-found: error
+
+      - name: Read the version to tag
+        id: version
+        shell: pwsh
+        run: |
+          $package = Get-Content -LiteralPath package.json -Raw | ConvertFrom-Json
+          $tag = 'v' + $package.version
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "The release tag is $tag"
+
+      - name: Attach the exe to the release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          files: dist/Patch-Bay-Windows.exe
+          name: Patch Bay ${{ steps.version.outputs.tag }}
+          body: |
+            Patch Bay for Windows 10 and 11, 64-bit.
+
+            Download `Patch-Bay-Windows.exe` and run it. It is a single portable exe with nothing to install. Windows may show a SmartScreen warning because it is unsigned: choose **More info → Run anyway**.
+
+            The browser version is at https://christopherstones57-tech.github.io/Patch-Bay/ and on Game Jolt.
+          draft: false
+          prerelease: false
+
+      - name: Put the exe on the download page
+        if: github.ref == 'refs/heads/main'
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          git checkout -B main origin/main
+          New-Item -ItemType Directory -Force -Path downloads | Out-Null
+          Copy-Item -LiteralPath dist/Patch-Bay-Windows.exe -Destination downloads/Patch-Bay-Windows.exe -Force
+          git add downloads/Patch-Bay-Windows.exe
+          git diff --cached --quiet
+          if ($LASTEXITCODE -ne 0) {
+            git commit -m "Put the Windows exe on the download page"
+            if ($LASTEXITCODE -ne 0) { throw 'Could not commit the exe.' }
+            git push origin main
+            if ($LASTEXITCODE -ne 0) { throw 'Could not push the exe.' }
+          } else {
+            Write-Host 'The download page already has this exe.'
+          }

@@ -1,0 +1,56 @@
+{
+  "name": "patch-bay",
+  "productName": "Patch Bay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A 92-module modular synthesiser, wrapped in a Windows window.",
+  "main": "desktop/main.cjs",
+  "author": "Stonky73",
+  "license": "MIT",
+  "homepage": "https://christopherstones57-tech.github.io/Patch-Bay/",
+  "scripts": {
+    "start": "electron .",
+    "icon": "node scripts/make-icon.mjs",
+    "dist:win": "npm run icon && electron-builder --win portable --x64"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "pngjs": "7.0.0"
+  },
+  "build": {
+    "appId": "com.stonky73.patchbay",
+    "productName": "Patch Bay",
+    "copyright": "Copyright © 2026 Stonky73",
+    "asar": true,
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "index.html",
+      "ad.html",
+      "links.html",
+      "css/**/*",
+      "js/**/*",
+      "manifest.json",
+      "favicon.png",
+      "apple-touch-icon.png",
+      "desktop/**/*",
+      "LICENSE",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "Patch-Bay-Windows.exe",
+      "compression": "maximum",
+      "electronLanguages": ["en-US"]
+    }
+  }
+}

@@ -100,7 +100,7 @@
 </head>
 <body>
 <h1>Patch Bay release</h1>
-<p class="hint">Game Jolt cannot point at a game on another host: a browser game has to be files uploaded to it, with <code>index.html</code> at their top level, where it looks for it — and the two pictures its page asks for are made from the app's own colours and name below. Nothing is uploaded from here: the zip and the PNGs are saved to your device, and you choose them on Game Jolt.</p>
+<p class="hint">Game Jolt cannot point at a game on another host: a browser game has to be files uploaded to it, with <code>index.html</code> at their top level, where it looks for it — and the two pictures its page asks for are made from the app's own colours and name below. The Windows download is a second build in the same release, a portable exe made by GitHub Actions; it is not inside the browser zip. Nothing is uploaded from here: the zip and the PNGs are saved to your device, and you choose them on Game Jolt.</p>
 
 <div class="row">
   <div class="label">The build</div>
@@ -112,12 +112,18 @@
 </div>
 
 <div class="row">
+  <div class="label">The Windows download</div>
+  <p>The Windows 10 and 11, 64-bit download is a single portable exe: <a href="./downloads/Patch-Bay-Windows.exe"><code>Patch-Bay-Windows.exe</code></a>. GitHub Actions builds it whenever the app or its Windows wrapper changes on <code>main</code>, from the same files as the app, and tags the release with the version in <code>package.json</code> — it is not inside the browser zip and never written by hand. There is nothing to install, and Windows may show its SmartScreen warning because it is unsigned: <strong>More info → Run anyway</strong> starts it.</p>
+  <p>On the same release, press <strong>Add build</strong>, choose <strong>Downloadable</strong>, tick <strong>Windows 64-bit</strong>, upload that exe, and <strong>Publish the build</strong>. The browser build and the Windows build then sit side by side under <strong>Downloads</strong>.</p>
+</div>
+
+<div class="row">
   <div class="label">On Game Jolt</div>
   <ol>
     <li><a href="https://gamejolt.com/dashboard/games/add" target="_blank" rel="noopener"><strong>Store → Add your Game</strong></a>: a phone's layout hides that button, and a browser that is signed out has no creator tools at all, so this address goes there directly — signed in, it opens the form. Pick the development stage, then fill the description — the promo page's long blurb suits it — add at least one tag, and give it a maturity rating (All Ages for this one).</li>
     <li><strong>Design</strong>: add the header and the thumbnail (their sizes are below).</li>
-    <li><strong>Packages → Add package → Add release</strong>, a version such as <code>1.0.0</code>, then <strong>Add build</strong>: a <strong>Browser</strong> build, its engine or tool <strong>HTML</strong> — plain HTML, CSS and JavaScript, with no engine and no build step behind it — and the zip this page saved.</li>
-    <li><strong>Publish the build.</strong> A release starts hidden, so until it is published the game has nothing to play.</li>
+    <li><strong>Packages → Add package → Add release</strong>, a version such as <code>1.0.0</code>. Press <strong>Add build</strong> for the <strong>Browser</strong> build, engine or tool <strong>HTML</strong> — plain HTML, CSS and JavaScript, with no engine and no build step behind it — and the zip this page saved. Press <strong>Add build</strong> again for the <strong>Downloadable</strong> build, <strong>Windows 64-bit</strong>, with <code>Patch-Bay-Windows.exe</code>.</li>
+    <li><strong>Publish each build.</strong> A release starts hidden, so until both are published the game has nothing to play.</li>
     <li><strong>Publish the game itself</strong>, on the dashboard's <strong>Manage</strong> tab: its pink <strong>Publish Game</strong> box. A page is Unlisted until then — anyone with the link can play, and no search or profile shows it.</li>
   </ol>
   <p>Every field that form asks for — the title, the path, the website, the stage and rating, the tags and the description — is in a field of its own, with a Copy button, on <a href="./gamejolt.html">the listing page</a>.</p>

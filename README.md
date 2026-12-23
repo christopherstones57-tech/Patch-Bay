@@ -1,7 +1,8 @@
 # Patch Bay
 
 A modular synthesiser that runs entirely in the browser, built on the Web Audio
-API. No build step: open `index.html`.
+API. No build step: open `index.html`. A Windows download wraps the very same
+files in a window of its own — see **Windows app** below.
 
 ## What is in it
 
@@ -376,6 +377,58 @@ cutoff inputs do the same, so modulation stays musical.
 - `js/splash.js` — the door on the way in and the title card behind it: its letters, its fit to the window, and its tune
 - `js/counter.js` — the visitors chip in the title row, counted by Abacus
 
+The Windows download is made from these files beside the app:
+
+- `desktop/main.cjs` — the window around the page, the `patchbay://app/` bundle
+  scheme, the save dialog, and the microphone permission for that origin
+- `scripts/make-icon.mjs` — makes `build/icon.ico` from `favicon.png`
+- `package.json` — Electron and electron-builder's pinned versions and the build
+  settings; the web page itself does not need it
+- `.github/workflows/windows.yml` — builds the exe when the app or wrapper
+  changes on `main` (and on demand), tags it with the version in `package.json`,
+  attaches it to the GitHub release, and puts it at
+  `downloads/Patch-Bay-Windows.exe`
+- `downloads/Patch-Bay-Windows.exe` — the built portable exe, written there by
+  GitHub Actions rather than by hand
+
+## Windows app
+
+**Download:** [Patch-Bay-Windows.exe](downloads/Patch-Bay-Windows.exe) — the same
+file is on [Game Jolt](https://gamejolt.com/games/patch-bay/1125832) under the
+release's **Windows 64-bit** download, and on the [GitHub release](https://github.com/christopherstones57-tech/Patch-Bay/releases).
+
+It is one portable 64-bit exe for Windows 10 and 11, and it is the same synth and
+the same files as the web page — every module, preset, demo tune, export and
+lyric take — in a window of its own, with no browser needed. There is nothing to
+install: download it and run it. Windows may show its SmartScreen warning because
+the exe is unsigned; **More info → Run anyway** starts it. It is not code-signed
+with a publisher certificate.
+
+The exe is built from this repository by GitHub Actions whenever the app or its
+Windows wrapper changes on `main`; the workflow tags the release with the
+version in `package.json` and commits the built exe there. It is not written by
+hand. It unpacks itself into a temporary folder when opened.
+Presets and anything else the app keeps on the device live in
+`%APPDATA%\Patch Bay`, so they survive across runs; song files and exports go
+where the save dialog is pointed. The app serves its own files from the bundle
+over `patchbay://app/`, so the page has a stable, secure origin — the microphone
+is allowed there by the press that asks for it, and `localStorage` keeps the
+player's presets. The only network request the app itself makes is the visitor
+counter the web page makes too; the synth, exports and samples work offline.
+Links to other sites open in the default browser.
+
+To build it yourself, with Node 22 or later:
+
+- `npm install`
+- `npm start` — open the window from this checkout
+- `npm run dist:win` — make `dist/Patch-Bay-Windows.exe` (needs Windows, or the
+  GitHub Actions workflow does it for you)
+
+The Windows build is not needed for the browser app, and the browser app does not
+need Node, npm or Electron. The exe bundles Electron (MIT) and Chromium; their
+licence notices travel with Electron's own bundle. Patch Bay's source remains
+MIT — see `LICENSE` and `desktop/main.cjs`.
+
 ## Hosting it
 
 The app is a set of files, not one document: `index.html` loads `css/app.css` and
@@ -417,18 +470,21 @@ zip Game Jolt takes (see **Game Jolt** below). Like the other two it is its own
 page with its own styles and script, `noindex`, and nothing in the app links to
 it or needs it. It fetches the files listed above from the app's own address, so
 it works on the live site and not from the Files app, and it uploads nothing
-itself — it hands back a zip to save. The pages beside it, this README and the
+itself — it hands back a zip to save. The Windows exe is not in that zip: it is
+built by `.github/workflows/windows.yml` and sits beside the page at
+`downloads/Patch-Bay-Windows.exe`. The pages beside it, this README and the
 repository stay out of that zip, which is the app rather than the project.
 
 `gamejolt.html` is the fourth of them: Game Jolt's **Add a Game** form, every
 field of it — the title, the path, the website, the stage and the rating, the
 tags, the description, and the release's version — each in a field of its own
 with a Copy button beside it, so the form is filled from here rather than from
-a document read beside it. A browser that refuses the page the clipboard is
-answered by selecting the field instead, as `links.html` does. Like the others
-it is its own page with its own styles and script, `noindex`, and nothing in
-the app links to it or needs it; it uploads nothing, and the values in it are
-the words of the Game Jolt section below.
+a document read beside it. The browser build and the Windows download share the
+same release, as two builds under **Packages**. A browser that refuses the page
+the clipboard is answered by selecting the field instead, as `links.html` does.
+Like the others it is its own page with its own styles and script, `noindex`, and
+nothing in the app links to it or needs it; it uploads nothing, and the values
+in it are the words of the Game Jolt section below.
 
 Opening `index.html` from the Files app (`file://`) does not work: ES modules and
 the AudioWorklet need a real https address. **Run** publishes to the preview link,
@@ -493,6 +549,11 @@ made from the folder itself holds them one level down, where Game Jolt does not
 look — and leave `ad.html`, `links.html` and `release.html` out, since they are
 not the app.
 
+The Windows download is a second **Downloadable**, **Windows 64-bit** build in
+that same release, with `downloads/Patch-Bay-Windows.exe` — not another package,
+and not a new version. The release then offers the browser build and the Windows
+exe side by side under **Downloads**; the steps are below.
+
 Then, on gamejolt.com: **Store → Add your Game** — every field of that form is
 in a field of its own on `gamejolt.html` — the stage it is at, and the
 description — the promo page's long blurb, with the modules above, reads well
@@ -502,14 +563,17 @@ wide, and its width divided by its height between 2.7 and 6.3 with 4
 recommended, so 2560×640. The thumbnail beside it is exactly 16:9 — 588×331 at
 the smallest, 2000×2000 at the largest — and a screenshot of the rack, taken
 with **Run**, is a better thumbnail than anything drawn by hand. Then
-**Packages → Add package → Add release**, a version such as `1.0.0`, **Add
-build**, a **Browser** build whose engine or tool is **HTML** — it is plain HTML,
-CSS and JavaScript over the Web Audio API, so no engine and no build step is
-chosen — that zip, and **Publish the build**: a release starts hidden, so until
-it is published the game page has nothing to play. The page has a state of its
-own beside the release's: **Unlisted**, until **Publish Game** on the dashboard's
-**Manage** tab is pressed, when the search and the developer's profile begin to
-show it.
+**Packages → Add package → Add release**, a version such as `1.0.0`. For the
+browser build, **Add build**: a **Browser** build whose engine or tool is
+**HTML** — it is plain HTML, CSS and JavaScript over the Web Audio API, so no
+engine and no build step is chosen — and the zip `release.html` saved. For the
+Windows download, **Add build** again: a **Downloadable** build, tick **Windows
+64-bit**, and upload `downloads/Patch-Bay-Windows.exe` (or the GitHub release's
+same-named asset). **Publish the build** on both: a release starts hidden, so
+until it is published the game page has nothing to play. The page has a state
+of its own beside the release's: **Unlisted**, until **Publish Game** on the
+dashboard's **Manage** tab is pressed, when the search and the developer's
+profile begin to show it.
 
 Game Jolt plays the game inside its own frame, so the two things itch does
 differently happen there too: iOS gives a frame no microphone, and **Mic**
@@ -522,12 +586,16 @@ rather than the host — so nothing there changes unless the Game Jolt one diffe
 ## Licence
 
 Patch Bay is released under the MIT licence — see `LICENSE`. The bundled WASM
-decoders in `js/lib` are MIT too, credited above.
+decoders in `js/lib` are MIT too, credited above. The optional Windows exe
+bundles Electron (MIT) and Chromium; their licence notices travel with
+Electron's own bundle, and Patch Bay's own licence is included in the app.
 
 ## What the page talks to
 
-One page of static files, one outbound request: the visitor counter. `SECURITY.md`
-lists every request the page makes, what the bundled decoder files are and where
-they come from, and how to check it — for anyone reading the source or answering a
-scanner that flagged it.
+One page of static files, one outbound request: the visitor counter. The Windows
+app makes the same request from its own bundle and listens on no port; the
+`patchbay://app/` files are served inside the app. `SECURITY.md` lists every
+request the page makes, what the bundled decoder files are and where they come
+from, how the Windows download is built, and how to check it — for anyone
+reading the source or answering a scanner that flagged it.
 
